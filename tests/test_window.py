@@ -40,7 +40,8 @@ from spola.app.config import Config, Pair  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.app.rclone import Mode, Plan  # noqa: E402
 from spola.app.storage import Paths  # noqa: E402
-from spola.gui import plan_tree, window as window_mod  # noqa: E402
+from spola import WINDOWS  # noqa: E402
+from spola.gui import application, plan_tree, window as window_mod  # noqa: E402
 from spola.gui.conflicts_dialog import ConflictsDialog, ResolveAllDialog  # noqa: E402
 from spola.gui.preview_dialog import PreviewDialog  # noqa: E402
 from spola.gui.rename_dialog import RenameDialog  # noqa: E402
@@ -94,6 +95,12 @@ def button_labelled(widget, label: str) -> Gtk.Button:
     if not found:
         raise AssertionError(f"no button {label!r}")
     return found[0]
+
+
+if WINDOWS:
+    # every window and dialog as the app sets them up (application.do_startup):
+    # the dialogs' own windows, the focus taken off a text field before one goes
+    application.native_windows()
 
 
 @unittest.skipUnless(RCLONE, "rclone not installed")
