@@ -122,6 +122,29 @@ class CopiedTest(unittest.TestCase):
             self.assertEqual(status._marked["p"], {"sub/a.txt"})
 
 
+class ErrorsTest(unittest.TestCase):
+    def test_what_goes_wrong_is_in_spolas_log_and_no_file_of_its_own(self):
+        # log.complain: stderr, which errorlog keeps in errors.log (the one
+        # the problem report takes), not an explorer.log beside it
+        import threading
+        from spola.app import explorer_status
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = SimpleNamespace(connect=lambda *a: None, paths=SimpleNamespace(state=Path(tmp)))
+            said, done = [], threading.Event()
+            with mock.patch.object(explorer_status, "complain", lambda where, e: said.append((where, str(e))),
+                                   create=True):
+                status = ExplorerStatus(engine, "", "0")
+
+                def refused():
+                    raise OSError("the shell refuses this folder")
+                status._jobs.put(refused)
+                status._jobs.put(done.set)
+                self.assertTrue(done.wait(10))
+                status.stop()
+            self.assertEqual(said, [("File Explorer's sync status", "the shell refuses this folder")])
+            self.assertEqual(os.listdir(tmp), [])
+
+
 class KeysTest(unittest.TestCase):
     def test_a_root_the_shell_lost_is_found_and_forgotten(self):
         # what Unregister leaves of a root whose folder is gone: the

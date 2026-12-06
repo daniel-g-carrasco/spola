@@ -16,9 +16,9 @@ on:
   workflow_dispatch:
 
 env:
-  SPOLA_RCLONE_RELEASE: "1.75.2"
+  SPOLA_RCLONE_RELEASE: "1.76.0"
   # The SHA-256 pinned for both the probe and the packaged copy.
-  SPOLA_RCLONE_SHA256: "8a9db2bad1dc79a65b3348fd857069598e2aab7cf4d118b77b1df23055aff818"
+  SPOLA_RCLONE_SHA256: "8b4fd2737ade4e70c057ef4a49deb7cffe94b0fb9d7587c189d149823f21a1dc"
   # Inno Setup, the official release checked by its SHA-256 (GitHub's digest)
   INNO_VERSION: "6.7.3"
   INNO_SHA256: "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
@@ -230,37 +230,34 @@ jobs:
     needs: package
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    # the signing key is a secret of this environment, given only to the
+    # jobs that sign, with the approval it asks for
+    environment: release
     permissions:
       contents: write
     steps:
+      # the signing script only (tools/minisign_sign.sh): nothing is built here
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: spola-windows
           path: artifact
-      - name: Sign with Spola's key (minisign), checked before anything is uploaded
-        # the installed Spola runs an update only with this signature
-        # (updates.py, the same public key); the comment names the file,
-        # so another release's installer is not taken for this one
-        env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-          PUBLIC_KEY: RWQnErzpJyMPROWGTtWUJRvxMHh8hdPaJU+NhzmlE7SNKlnpn8tGNYH3
+      - name: Install minisign (no key in this step)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq minisign
-          key="$RUNNER_TEMP/minisign.key"
-          (umask 077
-           case "$MINISIGN_SECRET_KEY" in
-             "untrusted comment:"*) printf '%s\n' "$MINISIGN_SECRET_KEY" ;;
-             *) printf 'untrusted comment: spola releases\n%s\n' "$MINISIGN_SECRET_KEY" ;;
-           esac > "$key")
-          for f in "artifact/dist/spola-setup-${GITHUB_REF_NAME}-windows-x64.exe" \
-                   "artifact/dist/spola-${GITHUB_REF_NAME}-windows-x64-portable.zip"; do
-            test -f "$f"
-            minisign -S -s "$key" -m "$f" -x "$f.minisig" \
-              -t "timestamp:$(date +%s) file:$(basename "$f") hashed" </dev/null
-            minisign -V -P "$PUBLIC_KEY" -m "$f" -x "$f.minisig"
-          done
-          rm -f "$key"
+      - name: Sign with Spola's key (minisign), checked before anything is uploaded
+        # the installed Spola runs an update only with this signature
+        # (updates.py, the same public key, which the script reads from
+        # src/spola/__init__.py); the comment names the file, so another
+        # release's installer is not taken for this one
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          tools/minisign_sign.sh "artifact/dist/spola-setup-${GITHUB_REF_NAME}-windows-x64.exe" \
+                                 "artifact/dist/spola-${GITHUB_REF_NAME}-windows-x64-portable.zip"
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -278,7 +275,7 @@ jobs:
         # release-complete: the same step, word for word, in build.yml and in
         # windows.yml (tests/test_release_complete.py compares them and runs
         # it). The release is a draft until the Flatpak and the Windows
-        # installer and zip, with their signatures, are all there: the
+        # installer and zip, all with their signatures, are there: the
         # installed app asks GitHub for the latest release, and a draft is
         # never that. Whichever workflow ends last finds every file and
         # publishes. 0.3.41 went out with the Flatpak alone.
@@ -288,7 +285,7 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           names="$(gh release view "$tag" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
           missing=""
-          for wanted in '\.flatpak$' \
+          for wanted in '\.flatpak$' '\.flatpak\.minisig$' \
                         "-setup-${tag}-windows-x64\.exe$" "-setup-${tag}-windows-x64\.exe\.minisig$" \
                         "-${tag}-windows-x64-portable\.zip$" "-${tag}-windows-x64-portable\.zip\.minisig$"; do
             echo "$names" | grep -Eq -- "$wanted" || missing="$missing $wanted"

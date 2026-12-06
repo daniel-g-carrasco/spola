@@ -3,6 +3,9 @@ name: Security
 
 on:
   pull_request:
+  # the changes that go to main without a pull request are scanned too
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -32,7 +35,7 @@ jobs:
           src
 
   secrets:
-    name: Secrets in PR commits
+    name: Secrets in new commits
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -40,11 +43,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Scan PR commits with Gitleaks
+      - name: Scan the new commits with Gitleaks
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # a pull request: its commits; a push: the ones it brought
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           archive="$RUNNER_TEMP/gitleaks.tar.gz"
           curl --fail --silent --show-error --location --retry 3 \
@@ -53,7 +57,7 @@ jobs:
           printf '%s  %s\n' '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' "$archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
 
-          # Use the Git object database so the PR cannot supply scanner config or an ignore file.
+          # Use the Git object database so the commits cannot supply scanner config or an ignore file.
           git cat-file -e "$BASE_SHA^{commit}"
           git cat-file -e "$HEAD_SHA^{commit}"
           cd "$(git rev-parse --absolute-git-dir)"

@@ -57,6 +57,13 @@ class LayoutTest(unittest.TestCase):
         self.assertFalse(dialog.progress_group.get_visible())
         self.assertFalse(dialog.banner.get_revealed())
 
+    def test_notes_left_in_english_are_said_to_be(self):
+        def labels(release):
+            return [w.get_label() for w in widgets(UpdateDialog(release).get_child()) if isinstance(w, Gtk.Label)]
+        english = updates.Release("99.0.0", "https://example/release", NOTES, [], notes_in_english=True)
+        self.assertIn("Release notes in English", labels(english))
+        self.assertNotIn("Release notes in English", labels(updates.Release("99.0.0", "https://example/release", NOTES, [])))
+
     def test_a_failed_download_is_said_and_can_be_tried_again(self):
         dialog = UpdateDialog(updates.Release("99.0.0", "https://example/release", "", []))
         dialog.action.set_sensitive(False)

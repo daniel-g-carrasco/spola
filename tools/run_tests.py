@@ -106,6 +106,10 @@ class WatchedResult(unittest.TextTestResult):
     limit = 0.0
     times: dict = {}        # test id -> seconds (the set-ups of a class and a module are not in it)
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.has_success = False
+
     def startTest(self, test):
         if self.limit > 0:
             faulthandler.cancel_dump_traceback_later()
@@ -117,17 +121,36 @@ class WatchedResult(unittest.TextTestResult):
         super().stopTest(test)
         WatchedResult.times[test.id()] = time.perf_counter() - self._started
 
+    def addSuccess(self, test):
+        super().addSuccess(test)
+        self.has_success = True
+
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is None:
+            self.has_success = True
+
+
+def result_code(result: WatchedResult, require_tests: bool) -> int:
+    if not result.wasSuccessful():
+        return 1
+    if require_tests and not result.has_success:
+        print("FAILED: No tests passed in the required group", file=sys.stderr)
+        return 1
+    return 0
+
 
 def slowest(count: int) -> list[tuple[str, float]]:
     return sorted(WatchedResult.times.items(), key=lambda item: -item[1])[:count]
 
 
-def run_here(start: str, names: list[str] | None, durations: int, report: str | None, config) -> int:
+def run_here(start: str, names: list[str] | None, durations: int, report: str | None, config,
+             require_tests: bool = False) -> int:
     """One folder of tests (or whole modules by name) in this process; the
     exit code. The result goes to `report` as JSON when asked."""
     faulthandler.enable()
     WatchedResult.limit = limit_of(config)
-    runner = unittest.TextTestRunner(resultclass=WatchedResult)
+    runner = unittest.TextTestRunner(resultclass=WatchedResult, warnings=None if sys.warnoptions else "default")
     began = time.perf_counter()
     if names:               # whole modules by name, as "python -m unittest test_a" from tests/
         sys.path.insert(0, str(TESTS))
@@ -139,7 +162,7 @@ def run_here(start: str, names: list[str] | None, durations: int, report: str | 
     faulthandler.cancel_dump_traceback_later()
     seconds = time.perf_counter() - began
     result = program.result
-    code = 0 if result.wasSuccessful() else 1
+    code = result_code(result, require_tests)
     # the guard of the user's own folders: this runner sets the exit code, so it asks the guard itself
     guard = sys.modules.get("_userfolders")
     written = guard.check() if guard is not None else []
@@ -261,7 +284,7 @@ def _file_name(suite: str) -> str:
     return suite.replace("/", "-").replace("\\", "-")
 
 
-def run_one(name: str, args: list[str], durations: int, suite_limit: float) -> dict:
+def run_one(name: str, args: list[str], durations: int, suite_limit: float, require_tests: bool = False) -> dict:
     """One suite as a process of its own, its output in a file; its result
     read from the file it writes."""
     RUNS.mkdir(parents=True, exist_ok=True)
@@ -269,6 +292,8 @@ def run_one(name: str, args: list[str], durations: int, suite_limit: float) -> d
     result.unlink(missing_ok=True)
     command = [sys.executable, str(Path(__file__).resolve()), *args, "--report", str(result),
                "--durations", str(durations)]
+    if require_tests:
+        command.append("--require-tests")
     began, reported, status = time.perf_counter(), None, ""
     with open(log, "w", encoding="utf-8", errors="replace") as out:
         process = subprocess.Popen(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
@@ -290,10 +315,12 @@ def run_one(name: str, args: list[str], durations: int, suite_limit: float) -> d
         row.update(json.loads(result.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         row["status"] = status or "no result (crashed?)"
+    row["code"] = process.returncode or row["code"]
     return row
 
 
-def run_suites(names: list[str], known: dict[str, list[str]], parallel: int, durations: int, suite_limit: float) -> int:
+def run_suites(names: list[str], known: dict[str, list[str]], parallel: int, durations: int, suite_limit: float,
+               require_tests: bool = False) -> int:
     def last(name):         # the slowest of the last run first, so that a long suite does not start last
         try:
             return json.loads((RUNS / f"{_file_name(name)}.json").read_text(encoding="utf-8"))["seconds"]
@@ -307,7 +334,7 @@ def run_suites(names: list[str], known: dict[str, list[str]], parallel: int, dur
                 if not pending:
                     return
                 name = pending.pop(0)
-            row = run_one(name, known[name], durations, suite_limit)
+            row = run_one(name, known[name], durations, suite_limit, require_tests)
             with lock:
                 rows[name] = row
                 red = len(row.get("failures", [])) + len(row.get("errors", []))
@@ -369,10 +396,11 @@ def cli(argv: list[str] | None = None) -> tuple[int, bool, object]:
     parser.add_argument("--durations", type=int, default=0, metavar="N", help="the N slowest tests at the end")
     parser.add_argument("--report", help="(one group) the file where its result is written, as JSON")
     parser.add_argument("--suite-limit", type=float, default=2400, help="seconds after which a suite is killed")
+    parser.add_argument("--require-tests", action="store_true", help="fail if a requested group runs no unskipped tests")
     args = parser.parse_args(argv)
     config = load_config()
     if args.names:
-        return run_here("", args.names, args.durations, args.report, config), True, config
+        return run_here("", args.names, args.durations, args.report, config, args.require_tests), True, config
     if not (args.all or args.changed or len(args.paths) > 1 or args.parallel):
         if len(args.paths) != 1:
             parser.error("a folder of tests, --names, --all or --changed")
@@ -382,8 +410,8 @@ def cli(argv: list[str] | None = None) -> tuple[int, bool, object]:
             name = path.replace("\\", "/").rstrip("/").removeprefix("tests/").removesuffix(".py")
             if not (TESTS / f"{name}.py").is_file():
                 parser.error(f"{path}: neither a folder of tests nor a test module")
-            return run_here("", [name], args.durations, args.report, config), True, config
-        return run_here(path, None, args.durations, args.report, config), True, config
+            return run_here("", [name], args.durations, args.report, config, args.require_tests), True, config
+        return run_here(path, None, args.durations, args.report, config, args.require_tests), True, config
     known = suites(config)
     if args.all:
         names = list(known)
@@ -395,9 +423,6 @@ def cli(argv: list[str] | None = None) -> tuple[int, bool, object]:
         for name in names:
             why = sorted(set(chosen[name]))
             print(f"  {name}: {why[0]}" + (f" (+{len(why) - 1} more)" if len(why) > 1 else ""))
-        if not names:
-            print("nothing to run")
-            return 0, False, config
     else:
         names = []
         for path in args.paths:
@@ -408,7 +433,11 @@ def cli(argv: list[str] | None = None) -> tuple[int, bool, object]:
     print(f"{len(names)} suites: {', '.join(names)}", flush=True)
     if args.list:
         return 0, False, config
-    return run_suites(names, known, args.parallel or 1, args.durations, args.suite_limit), False, config
+    if not names:
+        print("nothing to run")
+        return int(args.require_tests), False, config
+    code = run_suites(names, known, args.parallel or 1, args.durations, args.suite_limit, args.require_tests)
+    return code, False, config
 
 
 if __name__ == "__main__":

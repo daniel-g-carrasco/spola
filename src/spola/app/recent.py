@@ -12,6 +12,9 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from spola.data import atomic
+from .log import complain
+
 LIMIT = 5
 CANDIDATES = 200        # files of one run looked at for the most recent ones
 
@@ -64,12 +67,9 @@ class Recent:
 
     def _save(self) -> None:
         try:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.file.with_suffix(".tmp")
-            tmp.write_text(json.dumps([asdict(f) for f in self.items]), encoding="utf-8")
-            os.replace(tmp, self.file)
-        except OSError:
-            pass
+            atomic.write_bytes(self.file, json.dumps([asdict(f) for f in self.items]).encode("utf-8"))
+        except OSError as e:          # the list is a convenience: kept in memory, said in the log
+            complain("saving the recent files", e)
 
 
 def transferring(entries: list[dict], limit: int = LIMIT) -> list[tuple[str, str]]:

@@ -33,13 +33,22 @@ jobs:
     needs: test
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    # the signing key is a secret of this environment, given only to the
+    # jobs that sign, with the approval it asks for
+    environment: release
     permissions:
       contents: write     # the gh-pages branch
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      # by digest, not by its tag, which moves (tests/test_workflows.py: the same
+      # image in build.yml and flatpak-repo.yml); moved by hand
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50@sha256:78d76be2bc92dec9f793c5183e3a0fe0b6b04c2827d8ed2c5425d9643b5eab98
       options: --privileged
     steps:
+      # the token is given to the one git command that pushes (below), not
+      # left in the checkout for every step
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Fetch the published repository
         run: |
@@ -61,9 +70,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Install gpg (no key in this step)
+        run: command -v gpg >/dev/null || dnf install -y gnupg2
+
       - name: Import the signing key
         run: |
-          command -v gpg >/dev/null || dnf install -y gnupg2
           export GNUPGHOME="$RUNNER_TEMP/gnupg"
           mkdir -m 700 -p "$GNUPGHOME"
           printf '%s\n' "$FLATPAK_GPG_PRIVATE_KEY" | gpg --batch --quiet --import

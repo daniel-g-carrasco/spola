@@ -18,7 +18,7 @@ from spola.core import places  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.i18n import _, ngettext  # noqa: E402
 from spola.app.paths import nearest_folder  # noqa: E402
-from spola.core.progress import progress_text, time_left  # noqa: E402,F401 (used by the window and the tray)
+from spola.core.progress import progress_fraction, progress_text, time_left  # noqa: E402,F401 (used by the window and the tray)
 from spola.app.rclone import Result, describe  # noqa: E402
 
 STATUS_ICONS = {
@@ -33,12 +33,6 @@ STATUS_ICONS = {
     Status.CONFLICTS: "-attention-symbolic",
     Status.SKIPPED: "-attention-symbolic",
 }
-
-# what the user has to look at before the pair can go on (SKIPPED goes on:
-# only the files Koofr refuses are left out)
-NEEDS_LOOK = (Status.NEEDS_REPAIR, Status.NEEDS_CONFIRMATION, Status.NEEDS_SETUP, Status.CONFLICTS)
-ATTENTION = (Status.NEEDS_REPAIR, Status.NEEDS_CONFIRMATION, Status.CONFLICTS, Status.SKIPPED)
-
 
 def status_icon(status: Status) -> str:
     return APP_ID + STATUS_ICONS[status]

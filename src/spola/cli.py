@@ -1,6 +1,10 @@
-"""Command line: the same rules as the window, for tests and for people who
-like a terminal. Commands that change the configuration refuse to run while
-the app is running (it owns the configuration then).
+"""Command line: the app's own engine (app/engine.py) without its window, so
+the same rules and protections as there: the same preparation of a run
+(the public links it would remove, the folders moved and the renames by
+case alone done on Koofr first, the space on this computer), the same
+safety checks, and a confirmation bound to the preview it was given for.
+Commands that change the configuration or a pair's state refuse to run
+while the app is running (it owns them then).
 
     spola login
     spola add ~/scratch/spola-test /spola-test
@@ -15,26 +19,33 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
-from spola.app import config, jobs, koofr_api, preflight, verify
+from gi.repository import GLib
+
+from spola.app import config, koofr_api, preflight
 from spola.data import listings
 from . import APP_ID, KOOFR_APP_PASSWORDS_URL, __version__
 from spola.app.account import AccountError, Credentials, check
-from .i18n import _, ngettext
+from .i18n import _, count, ngettext
 from spola.app import services
+from spola.app.engine import Engine, Preview, Status
 from spola.app.storage import Paths
-from spola.app.rclone import (Mode, Outcome, Result, bisync_args, confirmed_max_changes, confirmed_max_delete,
-                              default_excluded, find_rclone, koofr_env, summarize as rclone_summarize)
-from spola.app.runner import BisyncRun, PairBusy, release_pair_lock, take_pair_lock
+from spola.core.progress import progress_text
+from spola.app.rclone import Mode, Outcome, Result, default_excluded, find_rclone
+from spola.app.runner import PairBusy, release_pair_lock, take_pair_lock
 
 COMMANDS = ("login", "logout", "status", "add", "remove", "preview", "align", "repair", "sync", "verify",
             "import-koofr-desktop", "forget-windows")
-# Developer aid, as in the app: the Koofr side becomes a local folder
-DEV_REMOTE = os.environ.get("SPOLA_DEV_REMOTE") or None
 STATUS_FRESH_S = 3 * 60     # the running app writes its status file every minute
+TICK_MS = 100               # how often the main loop wakes up to look at Ctrl+C
+# what the engine says to the user (its "attention" signal) that the command
+# line prints as it is: the rest it says in its own way (the plan, the status)
+SAID = ("link-lost", "conflicts", "resolved", "gone", "settings", "verify")
 
 
 def _app_running(paths: Paths) -> bool:
@@ -64,10 +75,10 @@ def _fail(message: str) -> int:
     return 1
 
 
-def _credentials(cfg: config.Config, rclone: str) -> Credentials | None:
-    from spola.app import secrets
-    if DEV_REMOTE:
+def _credentials(cfg: config.Config, rclone: str, dev_remote: str | None) -> Credentials | None:
+    if dev_remote:          # the developer's local folder as Koofr (jobs.dev_remote)
         return Credentials("dev@localhost", "")
+    from spola.app import secrets       # (libsecret: not needed, nor always there, without an account)
     password = secrets.lookup(cfg.user) if cfg.user else None
     return Credentials.from_password(cfg.user, password, rclone) if password else None
 
@@ -79,7 +90,10 @@ def _find_pair(cfg: config.Config, key: str) -> config.Pair | None:
     return None
 
 
-def _print_plan(outcome: Outcome) -> None:
+def _print_plan(outcome: Outcome, message: str = "") -> None:
+    """What the run does, or did, as the window's preview lists it; then,
+    for a run that did not end well, why (`message`: the engine's words for
+    it, else rclone's)."""
     plan = outcome.plan
     sections = [
         (plan.upload, _("Copied to Koofr")),
@@ -89,6 +103,10 @@ def _print_plan(outcome: Outcome) -> None:
         (plan.delete_remote, _("Deleted on Koofr")),
         (plan.conflicts, _("Changed on both sides: both versions are kept")),
         (plan.refused, _("Left out: Koofr does not accept these names (rename them to sync them)")),
+        ([f"{old} \u2192 {new}" for old, new in plan.moved_remote],
+         _("Moved or renamed here: moved the same way on Koofr")),
+        ([f"{old} \u2192 {new}" for old, new in plan.moved_local],
+         _("Moved or renamed on Koofr: moved the same way here")),
     ]
     if plan.empty and outcome.result is Result.OK:
         print(_("Nothing to do: the two folders already match."))
@@ -99,8 +117,9 @@ def _print_plan(outcome: Outcome) -> None:
                 print(f"  {p}")
             if len(paths) > 50:
                 print("  " + _("…and {n} more").format(n=len(paths) - 50))
-    if outcome.result is not Result.OK and outcome.message:
-        print("\n" + outcome.message)
+    message = message or outcome.message
+    if outcome.result is not Result.OK and message:
+        print("\n" + message)
 
 
 def _save(cfg, paths) -> None:
@@ -111,67 +130,146 @@ def _save(cfg, paths) -> None:
         raise SystemExit(1) from None
 
 
-def _run(cfg, pair, paths, rclone, creds, mode, dry_run=False, force=False, quiet=False,
-         max_delete=None, max_changes=None) -> Outcome | None:
-    override = None
-    if DEV_REMOTE:
-        override = os.path.join(DEV_REMOTE, pair.remote.lstrip("/"))
-        os.makedirs(override, exist_ok=True)
-    try:
-        env = koofr_env(creds.user, creds.obscured)
-        job = jobs.prepare(cfg, pair, paths, mode, dry_run, force, path2_override=override,
-                           koofr_files=lambda: jobs.files_on_koofr(rclone, env, paths, pair, override),
-                           max_delete=max_delete, max_changes=max_changes)
-    except jobs.NotReady as e:
-        _fail(e.problems[0].message)
-        return None
-    except jobs.TooManyChanges as e:
-        _fail(_("{n} of {total} files changed on this computer at once").format(n=e.changed, total=e.total)
-              + " " + _("Look at the preview (spola preview {id} --force) and confirm with: spola sync {id} --force")
-              .format(id=pair.id))
-        return None
 
-    def on_event(ev):
-        if not quiet and ev.stats and ev.stats.get("totalTransfers"):
-            s = ev.stats
-            print(f"\r  {s.get('transfers', 0)}/{s.get('totalTransfers', 0)} files, "
-                  f"{s.get('bytes', 0) // 1048576}/{(s.get('totalBytes') or 0) // 1048576} MB", end="", flush=True)
 
-    if mode is Mode.CHECK:
-        report = paths.workdir(pair.id) / verify.REPORT
-        argv = verify.check_args(rclone, job.request, report)
-        summarize = lambda code, events, _p1, _p2, cancelled=False: verify.summarize_check(  # noqa: E731
-            code, events, report, cancelled)
-    else:
-        argv, summarize = bisync_args(rclone, job.request), rclone_summarize
-    run = BisyncRun(argv, koofr_env(creds.user, creds.obscured), paths.lock_file(pair.id), paths.log_dir(pair.id),
-                    job.path1, job.path2, on_event=on_event, summarize=summarize)
-    try:
-        run.start()
-    except PairBusy:
-        _fail(_("This folder is being synced by another Spola process."))
-        return None
-    try:
-        outcome = run.wait()
-    except KeyboardInterrupt:
-        print("\n" + _("Stopping (the current transfers finish first; press Ctrl+C again to stop at once)…"))
-        run.cancel()
+class Driver:
+    """The engine without its window: what a command asks goes through the
+    engine's queue, preparation and confirmation, and the main loop turns
+    until the answer is there and the engine is quiet (its runs, the
+    previews and the work after a run, such as the manifest of the copies
+    kept and a conflict rule, all done). Ctrl+C stops what runs as quitting
+    the app does: gracefully, and at once on a second Ctrl+C."""
+
+    def __init__(self, paths: Paths, cfg: config.Config):
+        self.engine = Engine(paths, cfg)
+        self.engine.watch_folders = False
+        self.said: list[tuple[str, str]] = []        # (kind, message) of the engine's "attention"
+        self.asked: Outcome | None = None            # the end of the last run asked for here ("manual")
+        self.progress = False
+        self._shown = 0                 # the width of the progress line written, 0 when none
+        self._before = set(threading.enumerate())
+        self.engine.connect("attention", lambda _e, _pid, kind, message: self.said.append((kind, message)))
+        self.engine.connect("run-finished", self._run_finished)
+        self.engine.connect("pair-changed", self._pair_changed)
+
+    def sign_in(self, creds: Credentials) -> None:
+        # not Engine.set_credentials: that starts a run of every folder, as
+        # when the app signs in
+        self.engine.creds = creds
+
+    def _run_finished(self, engine: Engine, pair_id: str, reason: str) -> None:
+        if reason == "manual":
+            self.asked = engine.runtime[pair_id].last_outcome
+
+    def _pair_changed(self, engine: Engine, pair_id: str) -> None:
+        rt = engine.runtime.get(pair_id)
+        real = rt is not None and rt.run is not None and rt.task is not None and not rt.task.dry_run
+        text = progress_text(rt.stats, rt.activity.deletes_queued)[0] if self.progress and real else ""
+        if text:            # the line of the window's row, written over itself (spaces: no escape codes on Windows)
+            print(f"\r  {text.ljust(self._shown)}", end="", flush=True)
+            self._shown = max(self._shown, len(text))
+
+    def quiet(self) -> bool:
+        engine = self.engine
+        return (not engine.queue and engine.active is None and engine.previewing is None
+                and not GLib.MainContext.default().pending()
+                and all(t in self._before or not t.is_alive() for t in threading.enumerate()))
+
+    def turn(self, until) -> bool:
+        """The main loop, until `until()`; False if Ctrl+C stopped it."""
+        stops = []
+        previous = signal.signal(signal.SIGINT, lambda *_args: stops.append(True))
+        tick = GLib.timeout_add(TICK_MS, lambda: True)      # wakes the loop up to see a Ctrl+C
+        context, seen, stopped = GLib.MainContext.default(), 0, []
         try:
-            outcome = run.wait()
-        except KeyboardInterrupt:
-            run.cancel()
-            outcome = run.wait()
-    if not quiet:
-        print()
-    if outcome is not None:
-        outcome.plan.refused = [r.path for r in job.refused]
-    return outcome
+            while not (stopped if seen else until()):
+                context.iteration(True)
+                if len(stops) > seen:
+                    seen = len(stops)
+                    if seen == 1:
+                        print("\n" + _("Stopping (the current transfers finish first; "
+                                       "press Ctrl+C again to stop at once)…"), file=sys.stderr)
+                    self.engine.shutdown(lambda: stopped.append(True), hurry=seen > 1)
+        finally:
+            GLib.source_remove(tick)
+            signal.signal(signal.SIGINT, previous)
+            if self._shown:
+                print()
+                self._shown = 0
+        return not seen
+
+    def preview(self, pair: config.Pair, mode: Mode, force: bool) -> tuple[Preview | None, Outcome | None, str]:
+        """The engine's preview: (what it kept of it, its outcome, or why there is none)."""
+        got = []
+        kept = self.engine.preview(pair.id, mode, force, lambda outcome, error: got.append((outcome, error)))
+        if not self.turn(lambda: got):
+            return kept, None, _("Stopped.")
+        return (kept, *got[0])
+
+    def confirm(self, pair: config.Pair, mode: Mode, force: bool) -> tuple[Outcome | None, str]:
+        """The run the preview just shown was confirmed for, and what follows
+        it (the run that seals an alignment, the comparison after it)."""
+        got = []
+        self.progress = True
+        self.engine.confirm(pair.id, mode, force, lambda outcome, error: got.append((outcome, error)))
+        if not (self.turn(lambda: got) and self.turn(self.quiet)):
+            return None, _("Stopped.")
+        return got[0]
+
+    def sync(self, pair: config.Pair) -> str:
+        """Sync Now: "" once its run is over (or could not start: the pair's
+        status says why), else why no run follows."""
+        self.progress = True
+        why = self.engine.request_sync(pair.id, "manual")
+        if why:
+            return why
+        return "" if self.turn(self.quiet) else _("Stopped.")
+
+    def verify(self, pair: config.Pair) -> tuple[Outcome | None, str]:
+        got = []
+        self.engine.verify(pair.id, lambda outcome, error: got.append((outcome, error)))
+        if not self.turn(lambda: got):
+            return None, _("Stopped.")
+        return got[0]
+
+    def tell(self) -> None:
+        """What the engine said along the way, as the app's notifications would."""
+        for kind, message in self.said:
+            if kind in SAID:
+                print(message)
+        self.said = []
+
+
+def _print_links(preview: Preview | None) -> None:
+    """The public links the previewed run would remove on Koofr, as the
+    window's preview names them."""
+    risks = preview.links_at_risk if preview is not None else ()
+    if not risks:
+        return
+    print("\n" + _("Public Links That Stop Working") + ": "
+          + _("Koofr removes a public link together with the file or folder it points to. "
+              "A new link has a different address: whoever has the old one needs the new one."))
+    for risk in risks:
+        print(f"  {risk.path}  ("
+              + ngettext("Opened {n} time", "Opened {n} times", risk.opened).format(n=count(risk.opened)) + ")")
+        if risk.successor:
+            print("    " + _("Its files seem to be in “{folder}” now: after the sync, share that folder "
+                             "again.").format(folder=risk.successor))
+
+
+def _next_step(pair: config.Pair, status: Status) -> None:
+    if status is Status.NEEDS_CONFIRMATION:
+        print(_("Look at the preview (spola preview {id} --force) and confirm with: spola sync {id} --force")
+              .format(id=pair.id))
+    elif status is Status.NEEDS_REPAIR:
+        print(_("Repair with: spola repair {id}").format(id=pair.id))
 
 
 def _ask(question: str) -> bool:
     try:
         return input(f"{question} [y/N] ").strip().lower() in ("y", "yes", "s", "si", "sì")
-    except EOFError:
+    except (EOFError, KeyboardInterrupt):
+        print()
         return False
 
 
@@ -350,14 +448,17 @@ def main(argv: list[str]) -> int:
         print(_("Removed. No file was deleted."))
         return 0
 
-    creds = _credentials(cfg, rclone)
+    driver = Driver(paths, cfg)
+    creds = _credentials(cfg, rclone, driver.engine.dev_remote)
     if creds is None:
         return _fail(_("Not signed in: run 'spola login'."))
+    driver.sign_in(creds)
+    rt = driver.engine.runtime[pair.id]
 
     if args.command == "verify":
-        outcome = _run(cfg, pair, paths, rclone, creds, Mode.CHECK, dry_run=True, quiet=True)
+        outcome, error = driver.verify(pair)
         if outcome is None:
-            return 1
+            return _fail(error)
         if outcome.result is not Result.OK:
             return _fail(outcome.message)
         plan = outcome.plan
@@ -371,68 +472,59 @@ def main(argv: list[str]) -> int:
                     print(f"  {path}")
         return 0 if not (plan.upload or plan.download or plan.conflicts or plan.error_paths) else 1
 
-    if args.command == "preview":
-        mode = Mode.SYNC if pair.initialized else Mode.RESYNC
-        outcome = _run(cfg, pair, paths, rclone, creds, mode, dry_run=True, force=args.force, quiet=True)
-        if outcome:
-            _print_plan(outcome)
-        return 0 if outcome and outcome.result is Result.OK else 1
+    if args.command == "preview" or (args.command == "sync" and args.dry_run):
+        mode = Mode.SYNC if pair.initialized or args.command == "sync" else Mode.RESYNC
+        kept, outcome, error = driver.preview(pair, mode, args.force)
+        if outcome is None:
+            return _fail(error)
+        _print_links(kept)
+        _print_plan(outcome)
+        return 0 if outcome.result is Result.OK else 1
 
     if args.command in ("align", "repair"):
         if args.command == "align" and pair.initialized:
             return _fail(_("This pair is already aligned."))
-        outcome = _run(cfg, pair, paths, rclone, creds, Mode.RESYNC, dry_run=True, quiet=True)
-        if outcome is None or outcome.result is not Result.OK:
-            if outcome:
-                _print_plan(outcome)
-            return 1
+        kept, outcome, error = driver.preview(pair, Mode.RESYNC, False)
+        if outcome is None:
+            return _fail(error)
         _print_plan(outcome)
-        if not _ask("\n" + _("Go ahead?")):
+        if outcome.result is not Result.OK or not _ask("\n" + _("Go ahead?")):
             return 1
-        outcome = _run(cfg, pair, paths, rclone, creds, Mode.RESYNC)
-        if outcome and outcome.result is Result.OK:
-            pair.initialized = True
-            _save(cfg, paths)
-            # writes the .lst-old that --recover needs if a later run is interrupted
-            _run(cfg, pair, paths, rclone, creds, Mode.SYNC, quiet=True)
+        outcome, error = driver.confirm(pair, Mode.RESYNC, False)
+        if outcome is not None and outcome.result is Result.OK and pair.initialized:
             print(_("Aligned."))
+            driver.tell()
             return 0
-        if outcome:
-            _print_plan(outcome)
+        driver.tell()
+        if outcome is None:
+            return _fail(error)
+        _print_plan(outcome, rt.message)
         return 1
 
     if args.command == "sync":
-        if args.force and not args.dry_run:
-            preview = _run(cfg, pair, paths, rclone, creds, Mode.SYNC, dry_run=True, force=True, quiet=True)
-            if preview is None:
+        why = driver.sync(pair)
+        if why:
+            return _fail(why)
+        outcome = driver.asked
+        if args.force and rt.status is Status.NEEDS_CONFIRMATION:
+            # as the window's review: the preview past the checks, then a
+            # confirmation bound to what it showed
+            print(rt.message)
+            kept, outcome, error = driver.preview(pair, Mode.SYNC, True)
+            if outcome is None:
+                return _fail(error)
+            _print_links(kept)
+            _print_plan(outcome)
+            if outcome.result is not Result.OK or not _ask("\n" + _("Go past the safety checks and do this?")):
                 return 1
-            _print_plan(preview)
-            if not _ask("\n" + _("Go past the safety checks and do this?")):
-                return 1
-            # as the window does: the run may delete what the preview showed, with a
-            # margin, never more (--force would lift every limit); if every file
-            # changed, bisync's second check, once more past it
-            # as the window: what the checks counted when they stopped the
-            # plain run (files gone or changed the same way on both sides are
-            # in no list of the preview) counts for the bound too
-            plain = _run(cfg, pair, paths, rclone, creds, Mode.SYNC, dry_run=True, quiet=True)
-            excess = plain.excess if plain is not None and plain.safety == "deletes" else None
-            previous = listings.load(paths.workdir(pair.id), 1) or []
-            seen = len(jobs.changed_here(pair.local, previous))
-            bound = confirmed_max_delete(preview.plan, listings.counts(paths.workdir(pair.id)), excess)
-            changes = confirmed_max_changes(preview.plan, jobs.listed_files(paths, pair), seen)
-            outcome = _run(cfg, pair, paths, rclone, creds, Mode.SYNC, max_delete=bound, max_changes=changes)
-            if outcome is not None and outcome.result is Result.NEEDS_CONFIRMATION and outcome.safety == "all-changed":
-                outcome = _run(cfg, pair, paths, rclone, creds, Mode.SYNC, force=True, max_changes=changes)
+            outcome, error = driver.confirm(pair, Mode.SYNC, True)
+            if outcome is None:
+                return _fail(error)
+        if outcome is None:             # the run did not start: the pair's status says why
+            _fail(rt.message)
         else:
-            outcome = _run(cfg, pair, paths, rclone, creds, Mode.SYNC, dry_run=args.dry_run, force=args.force)
-        if outcome is None:
-            return 1
-        _print_plan(outcome)
-        if outcome.result is Result.NEEDS_CONFIRMATION:
-            print(_("Look at the preview (spola preview {id} --force) and confirm with: spola sync {id} --force")
-                  .format(id=pair.id))
-        elif outcome.result is Result.NEEDS_REPAIR:
-            print(_("Repair with: spola repair {id}").format(id=pair.id))
-        return 0 if outcome.result is Result.OK else 1
+            _print_plan(outcome, rt.message)
+        driver.tell()
+        _next_step(pair, rt.status)
+        return 0 if outcome is not None and outcome.result is Result.OK else 1
     return 1

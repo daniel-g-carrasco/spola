@@ -40,6 +40,10 @@ except (ImportError, ValueError):
     FM = None
 
 APP_ID = "io.github.daniel_g_carrasco.spola"
+# spola.KOOFR_WEB (src/spola/__init__.py), copied: this file runs in the file
+# manager's own Python, where Spola cannot be imported (tests/test_files_extension.py
+# checks that the two agree). Only its pages are opened.
+KOOFR_WEB = "https://app.koofr.net"
 OBJECT_PATH = "/io/github/daniel_g_carrasco/spola/Sync"
 INTERFACE = APP_ID + ".Sync1"
 
@@ -436,7 +440,11 @@ class SpolaProvider(GObject.GObject, *_providers()):
     def _open_url(reply):
         if reply is not None:
             (url,) = reply.unpack()
-            Gio.AppInfo.launch_default_for_uri(url, None)
+            # whoever holds Spola's name on the bus answers: only Koofr's own pages
+            if url.startswith(KOOFR_WEB + "/"):
+                Gio.AppInfo.launch_default_for_uri(url, None)
+            else:
+                log(f"not opened: {url!r}")
 
     @staticmethod
     def _copy_url(reply):

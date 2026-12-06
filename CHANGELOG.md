@@ -6,6 +6,31 @@ are still `0.x`, development releases, published as Flatpak updates from
 Spola's repository and, since 0.3.11, as Windows installers. The same notes,
 shorter, are in the app's metainfo, which software centres show.
 
+## [0.3.53] - 2026-12-06
+
+### Security
+- The rclone that comes with Spola is now 1.76.0 (it was 1.75.2): it fixes seven security advisories published for 1.75.2 on 6 November 2026. None of them touches what Spola asks of rclone (they concern rclone's servers, its remote control and storage services other than Koofr), but every package carries the whole of rclone. Spola now also watches rclone's own advisories, which the database it checked before did not list.
+- The `.flatpak` bundle attached to every release now has a minisign signature next to it (`spola.flatpak.minisig`), made with the same key as the Windows installer, so it can be checked by hand like the installer.
+
+### Fixed
+- A previous version can be opened a second time. It failed with "Permission denied", because the read-only copy opened the first time was in the way.
+- Renaming the files whose names Koofr refuses first checks that the synced folder is still the one you paired, as restoring a version or resolving a conflict does: if it, or a folder on the way to the file, has been replaced by another folder or by a link, nothing is renamed and Spola says why.
+- The daily cleanup of the fragments that a cut-short download leaves behind (`*.partial`) works only in the very folder you paired, never in another drive or folder found in its place, and notes in the log each fragment it removes.
+- The Noctalia widget shows the same progress as the window while a sync deletes files on Koofr, instead of staying at 100 %.
+- Files, Nemo and Caja open only Koofr's own pages from "Open on Koofr".
+- The `spola` command line now syncs through the app's own engine, with the same checks as the window. `spola sync` no longer removes on Koofr a file or folder that has a public link without asking: it stops, and `spola sync --force` names the links, with how many times each was opened, and asks first. A folder renamed or moved, and a rename that only changes upper and lower case, are moved on Koofr as they are, keeping their public links, instead of being deleted and uploaded again. A sync does not start when the folder's disk is nearly full. After a sync from the terminal the copies of the replaced and deleted files show up among the folder's versions, and the last synced state is kept for a repair, as after a sync from the window.
+- The update check no longer stops with an internal error when GitHub's answer is malformed or cut short: it fails like any other check, with "unexpected answer from GitHub".
+- Windows: saving a folder's exclusions, the list of kept copies or the recent files no longer fails when an antivirus or the search indexer holds the file for an instant; Spola tries again for a moment, as it already did for the settings.
+
+### Changed
+- More folders that hold keys and credentials cannot be added as synced folders: `.gnupg` on Windows too, and `.aws`, `.azure`, `.kube`, `.docker`, `.minikube`, `.oci`, `.password-store` and `.thunderbird` on Linux and Windows alike. Folders already synced are not affected.
+- A folder pair whose id or local folder is not valid in the settings file (edited by hand or by another program) is left out, the log says why, and the entry is kept as it was so it can be put right.
+- Windows: errors of the sync status in File Explorer go to Spola's error log, the one the problem report includes, instead of a separate `explorer.log`.
+- `spola sync --force` asks only when a safety check stops the sync, and then shows what it would do, as the window's review does; otherwise it syncs as `spola sync`. `spola sync` answers for a paused folder as Sync Now does, instead of syncing it. `spola align` also compares both sides by checksum afterwards, as the window does, and says if they differ. Ctrl+C stops a sync gracefully, a second Ctrl+C at once.
+- The troubleshooting text under About is safe to paste in a public issue: the home folder is written as `~`, the synced folders as folder-1, folder-2… in the order of Spola's window, the messages of a sync without the names of files, and the account's e-mail is left out. It now also says whether Spola runs as a built app or from the sources, and any repair made to the settings file.
+- In Italian, the update window says when the notes of the new version are only in English.
+- Windows: the installer of an update is checked on the file already held open, so nothing can swap it between the check and the installation; GTK's own texts follow the language of Spola's.
+
 ## [0.3.52] - 2026-12-06
 
 ### Fixed
@@ -822,7 +847,8 @@ anything was published.
 - First development version: one or more folder pairs, two-way sync with
   previews and safety stops, tray icon.
 
-[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.52...main
+[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.53...main
+[0.3.53]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.53
 [0.3.52]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.52
 [0.3.51]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.51
 [0.3.50]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.50

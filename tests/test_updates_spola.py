@@ -4,7 +4,10 @@ a release and nothing else, the CI checks the signatures with the key Spola
 trusts, that key is not the tests' one. The rest is the shared module's
 test (test_updates.py, a copy of the model's, with a made-up project)."""
 
+import http.client
+import io
 import unittest
+from unittest import mock
 
 import _setup
 from test_minisign import PAYLOAD, SIGNED_V9, digest_of
@@ -65,13 +68,60 @@ class ProjectTest(unittest.TestCase):
 
 class KeyTest(unittest.TestCase):
     def test_the_ci_checks_its_signatures_with_the_key_spola_trusts(self):
+        # the installer is signed by tools/minisign_sign.sh, which checks with
+        # the key of src/spola/__init__.py (test_release_signing.py)
         workflow = (_setup.ROOT / ".github" / "workflows" / "windows.yml").read_text(encoding="utf-8")
-        self.assertIn(f"PUBLIC_KEY: {SPOLA_KEY}\n", workflow)
+        self.assertIn("tools/minisign_sign.sh \"artifact/dist/spola-setup-", workflow)
         self.assertEqual(PROJECT.public_key, SPOLA_KEY)
 
     def test_spolas_key_is_not_the_one_the_tests_sign_with(self):
         with self.assertRaisesRegex(minisign.SignatureError, "another key"):
             minisign.verify(digest_of(PAYLOAD), SIGNED_V9, SPOLA_KEY)
+
+
+class MalformedAnswerTest(unittest.TestCase):
+    """S-14: whatever GitHub answers, the check ends in UpdateError (a
+    toast when asked, silence otherwise), never in another exception in
+    the thread's log."""
+
+    def test_a_malformed_release_is_an_update_error(self):
+        for data in ({"tag_name": "v1", "assets": "abc"}, {"tag_name": "v1", "assets": ["x"]},
+                     {"tag_name": 5}, {"tag_name": " "}, {**RELEASE, "assets": [{**SETUP, "size": "big"}]},
+                     {**RELEASE, "assets": [{**SETUP, "size": [1]}]}, ["not", "a", "dict"]):
+            with self.subTest(data=data), self.assertRaises(updates.UpdateError):
+                updates.parse_release(PROJECT, data)
+
+    def test_a_reply_cut_short_is_an_update_error(self):
+        class Cut:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, n):
+                raise http.client.IncompleteRead(b"{", 10)
+
+        for answer in (Cut(), b"not json", b"[1, 2]"):
+            reply = answer if isinstance(answer, Cut) else io.BytesIO(answer)
+            with self.subTest(answer=answer), mock.patch.object(updates, "_get", return_value=reply), \
+                    self.assertRaises(updates.UpdateError) as caught:
+                updates.latest_release(PROJECT)
+            self.assertTrue(caught.exception.http_response)
+
+
+class ItalianNotesTest(unittest.TestCase):
+    """The update window in Italian: Spola's releases carry no Italian
+    notes yet, so the English ones are shown and said to be in English,
+    with no download attempted."""
+
+    def test_without_an_italian_asset_the_english_notes_are_marked(self):
+        release = updates.parse_release(PROJECT, RELEASE)
+        with mock.patch.object(updates, "_get") as get:
+            shown = updates.with_localized_notes(PROJECT, release, "it")
+        get.assert_not_called()
+        self.assertEqual((shown.notes, shown.notes_in_english), ("What is new", True))
+        self.assertFalse(updates.with_localized_notes(PROJECT, release, "en").notes_in_english)
 
 
 if __name__ == "__main__":

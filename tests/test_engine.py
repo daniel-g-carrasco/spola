@@ -94,6 +94,15 @@ class EngineTest(unittest.TestCase):
     def status(self):
         return self.engine.runtime["p1"].status
 
+    def trash_deletions(self, pair_id, found):
+        """The folder's deletions in Koofr's trash, as the window reads them."""
+        pair = self.engine.cfg.pair(pair_id)
+
+        def listener(entries, done, error):
+            if done:
+                found.append((trash_mod.folder_deletions(entries, self.engine.cfg.mount_id, pair.remote), error))
+        self.engine.trash_entries(listener)
+
     def remote_files(self):
         return sorted(p.name for p in self.remote.iterdir() if p.is_file())
 
@@ -457,6 +466,27 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(rt.refused, [])
         self.assertTrue(spin_until(lambda: {"a (2).txt", "foto.txt"} <= set(self.remote_files()), 60))
         self.assertEqual((self.remote / "a (2).txt").read_text(), "lower")
+
+    def test_a_refused_name_is_not_renamed_through_a_link(self):
+        # the subfolder replaced by a link after the run listed its names:
+        # the rename would land outside the pair
+        outside = self.tmp / "elsewhere"
+        outside.mkdir()
+        # (an emoji: a name Koofr refuses that every system can write)
+        (outside / "bad\U0001F534name.txt").write_text("someone else's")
+        os.symlink(outside, self.local / "sub")
+        done, errors = self.engine.rename_refused("p1", [("sub/bad\U0001F534name.txt", "sub/bad-name.txt")])
+        self.assertEqual(done, 0)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("no longer a plain folder", errors[0])
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["bad\U0001F534name.txt"])
+        # and a root that is no longer the paired folder renames nothing either
+        (self.local / "bad\U0001F534top.txt").write_text("x")
+        (self.local / preflight.ROOT_MARKER).write_text("ffffffffffff\n")
+        done, errors = self.engine.rename_refused("p1", [("bad\U0001F534top.txt", "bad-top.txt")])
+        self.assertEqual(done, 0)
+        self.assertIn("replaced by a different one", errors[0])
+        self.assertTrue((self.local / "bad\U0001F534top.txt").exists())
 
     def test_a_move_from_koofr_is_not_taken_for_a_change_here(self):
         self.align()
@@ -963,7 +993,7 @@ class EngineTest(unittest.TestCase):
                 return True
         self.engine.koofr_trash = lambda creds: Bin()
         found = []
-        self.engine.trash_deletions("p1", lambda d, err: found.append((d, err)))
+        self.trash_deletions("p1", found)
         self.assertTrue(spin_until(lambda: found, 10))
         (deletion,), error = found[0]
         self.assertEqual((len(deletion.entries), error), (5, ""))
@@ -1004,6 +1034,29 @@ class EngineTest(unittest.TestCase):
         # the files of each folder, counted in the preparing thread for the window's trees
         self.assertEqual(kept.base_counts[0][""], 30)
         self.assertEqual(kept.base_counts, (filetree.folder_counts(here), filetree.folder_counts(there)))
+
+    def test_the_developers_koofr_is_one_place_and_koofr_is_never_named(self):
+        # SPOLA_DEV_REMOTE read in one place, the pair's folder in it worked
+        # out in one place: no rclone call of a flow names the real Koofr
+        self.assertEqual(self.engine.dev_remote, jobs.dev_remote())
+        self.assertEqual(jobs.remote_root(self.pair, str(self.remote_root)), str(self.remote))
+        self.assertEqual(jobs.remote_root(self.pair), "koofr:test")
+        named, roots = [], []
+        real_root = jobs.remote_root
+
+        def remote_root(pair, dev_remote=None):
+            roots.append(dev_remote)
+            return real_root(pair, dev_remote)
+        with mock.patch.object(jobs, "remote_spec", lambda path: named.append(path) or "koofr:" + path), \
+                mock.patch.object(jobs, "remote_root", remote_root):
+            self.align()
+            self.assertTrue(spin_until(lambda: self.engine.active is None and not self.engine.queue, 30))
+            made = []
+            self.engine.make_koofr_folder("p1", made.append)
+            self.assertTrue(spin_until(lambda: made, 30))
+        self.assertEqual(named, [])
+        self.assertTrue(roots)
+        self.assertEqual(set(roots), {str(self.remote_root)})
 
     def test_the_folder_gone_from_koofr_is_said_and_made_again(self):
         # deleted on Koofr (from another computer): Spola stops, says so,
@@ -1397,7 +1450,7 @@ class EngineTest(unittest.TestCase):
         self.engine.koofr_trash = lambda creds: Api(fail_times=0)
         self.engine.cfg.mount_id = "m"
         found = []
-        self.engine.trash_deletions("p1", lambda d, err: found.append((d, err)))
+        self.trash_deletions("p1", found)
         self.assertTrue(spin_until(lambda: found, 10))
         self.assertEqual(sum(len(d.entries) for d in found[0][0]), 9)
 
@@ -1790,10 +1843,9 @@ class HelpersTest(unittest.TestCase):
             self.assertEqual(jobs.backups_older_than(paths, "p1", 3, now), (2, 30))
             self.assertEqual(jobs.backups_older_than(paths, "none", 3, now), (0, 0))
 
+    @_setup.needs_catalogue
     def test_conflict_words_follow_the_chosen_language(self):
         from spola.app.jobs import conflict_words
-        if not (Path(__file__).resolve().parent.parent / "locale/it/LC_MESSAGES/spola.mo").exists():
-            self.skipTest("run tools/compile_po.py first")
         self.assertEqual(conflict_words("it"), ("conflitto-locale", "conflitto-koofr"))
         self.assertEqual(conflict_words("en"), ("conflict-local", "conflict-koofr"))
 
@@ -1802,6 +1854,7 @@ class HelpersTest(unittest.TestCase):
         self.assertFalse(slept(3600, 3600))          # a long uptime is not a sleep
         self.assertTrue(slept(60 + 1800, 60))        # half an hour suspended
 
+    @_setup.needs_catalogue
     def test_conflict_names(self):
         pattern = conflict_name_pattern()
         # the Italian names too, whatever the language of this process

@@ -25,7 +25,7 @@ from spola.app.rclone import Mode, Outcome, Result, windows_reserved_names_matte
 from spola.app.runner import newest_log  # noqa: E402
 from spola.app import trash as trash_mod  # noqa: E402
 from .trash_search import TrashSearchRow  # noqa: E402
-from .ui import (SyncAnswers, display_path, escape, file_details, progress_text, reveal, run_in_thread, run_summary,
+from .ui import (SyncAnswers, display_path, escape, file_details, progress_fraction, progress_text, reveal, run_in_thread, run_summary,
                  pair_status_text, place_name, status_badge, status_css, status_detail, status_icon, status_line,
                  status_text, syncing_for_real, when)
 
@@ -1047,7 +1047,7 @@ class PairPage(Adw.NavigationPage):
         syncing = syncing_for_real(self.engine, self.pair_id)
         self.progress_row.set_visible(syncing)
         if syncing:
-            fraction = progress_text(rt.stats, rt.activity.deletes_queued)[1]
+            fraction = progress_fraction(rt.stats, rt.activity.deletes_queued)
             if fraction is None:
                 self.progress.pulse()
             else:
@@ -1384,9 +1384,8 @@ class TrashDialog(Adw.Dialog):
         pair = self.engine.cfg.pair(self.pair_id)
         if pair is None:
             return
-        mine = [e for e in entries if e.mount_id == self.engine.cfg.mount_id and trash_mod.under(e.path, pair.remote)]
         self.search_group.set_visible(False)
-        self._listed(trash_mod.deletions(mine), "")
+        self._listed(trash_mod.folder_deletions(entries, self.engine.cfg.mount_id, pair.remote), "")
 
     def _replace(self, group: Adw.PreferencesGroup) -> None:
         self.page.remove(self.group)

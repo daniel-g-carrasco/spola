@@ -31,9 +31,9 @@ class StatesTest(unittest.TestCase):
         self.assertIs(s.state_of("a", True), State.PENDING)
         self.assertIs(s.state_of("", True), State.PENDING)
         self.assertIs(s.state_of("b", True), State.SYNCED)
-        s.run_started(["a/one.txt"])
+        self.assertEqual(s.mark_syncing("a/one.txt"), ["", "a", "a/one.txt"])
         self.assertIs(s.state_of("a", True), State.SYNCING)
-        s.errors.add("b/three.txt")
+        self.assertEqual(s.mark_error("b/three.txt"), ["", "b", "b/three.txt"])
         self.assertIs(s.state_of("", True), State.ERROR)             # error beats syncing
         s.conflicts.add("a/two.conflict-local-2026-10-10-1.txt")
         self.assertIs(s.state_of("a", True), State.CONFLICT)
@@ -52,7 +52,7 @@ class StatesTest(unittest.TestCase):
         s = self.fresh()
         s.mark_pending("a/one.txt")
         s.mark_pending("during.txt")
-        s.run_started(["a/one.txt"])
+        s.mark_syncing("a/one.txt")
         changed = s.run_finished(listing=["a", "a/one.txt", "a/two.txt", "b", "b/three.txt", "root.txt", "down.txt"],
                                  touched=["down.txt"], errors=[], conflicts=[], keep_pending=["during.txt"])
         self.assertEqual(changed, ["", "a", "a/one.txt", "down.txt", "during.txt"])
@@ -60,6 +60,18 @@ class StatesTest(unittest.TestCase):
         self.assertIs(s.state_of("down.txt"), State.SYNCED)
         self.assertIs(s.state_of("during.txt"), State.PENDING)
         self.assertIs(s.state_of("", True), State.PENDING)
+
+    def test_any_run_over_leaves_nothing_syncing(self):
+        # a preview or a failed run as well: what it said syncing is not any
+        # more, its errors are the errors
+        s = self.fresh()
+        self.assertFalse(s.run_ended([]))                                 # nothing to change
+        s.mark_syncing("a/one.txt")
+        s.mark_error("b/three.txt")
+        self.assertTrue(s.run_ended(["root.txt"]))
+        self.assertEqual((s.syncing, s.errors), (set(), {"root.txt"}))
+        self.assertIs(s.state_of("a", True), State.SYNCED)
+        self.assertIs(s.state_of("", True), State.ERROR)
 
     def test_folder_states_and_helpers(self):
         s = self.fresh()

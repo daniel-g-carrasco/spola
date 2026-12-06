@@ -1,12 +1,15 @@
 """The listings kept after a run (the kept copies of files: test_versions.py)."""
 
+import contextlib
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import _setup  # noqa: F401
-from spola.app import jobs
+from spola.app import jobs, preflight
+from spola.app.config import Pair
 from spola.app.rclone import DEFAULT_FILTERS
 from spola.app.storage import Paths
 from spola.core.filters import Filters
@@ -76,6 +79,31 @@ class PartialsTest(unittest.TestCase):
                 (root / rel).write_text("x")
                 os.utime(root / rel, (when, when))
             own = Filters(DEFAULT_FILTERS + "- mine/**\n").excluded        # as jobs.excluded_for gives it
-            self.assertEqual(jobs.remove_stale_partials(str(root), own), 1)
+            with self.notes_meanwhile() as noted:
+                self.assertEqual(jobs.remove_stale_partials(Pair("p1", str(root), "/x"), own), 1)
             left = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
-            self.assertEqual(left, sorted(set(files) - {"d/f05.bin.af1b584d.partial"}))
+            self.assertEqual(left, sorted(set(files) - {"d/f05.bin.af1b584d.partial"} | {".spola-root"}))
+            self.assertEqual(len(noted), 1)
+            self.assertIn("d/f05.bin.af1b584d.partial", noted[0])
+
+    def test_nothing_goes_in_a_folder_that_is_not_the_paired_one(self):
+        # another drive mounted in the pair's place, with a marker of its own
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / preflight.ROOT_MARKER).write_text("ffffffffffff\n")
+            fragment = root / "relazione.docx.1a2b3c4d.partial"
+            fragment.write_text("someone else's")
+            old = time.time() - 3 * 86400
+            os.utime(fragment, (old, old))
+            pair = Pair("0123456789ab", str(root), "/x", initialized=True)
+            self.assertEqual([p.code for p in preflight.check_root_identity(pair)], ["root-replaced"])
+            self.assertEqual(jobs.remove_stale_partials(pair), 0)
+            self.assertTrue(fragment.exists())
+
+    @contextlib.contextmanager
+    def notes_meanwhile(self):
+        """What log.note wrote meanwhile."""
+        noted = []
+        with mock.patch.object(jobs, "note", noted.append):
+            yield noted

@@ -22,13 +22,15 @@ from __future__ import annotations
 import base64
 import json
 import posixpath
-import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
 from spola import KOOFR_WEB, __version__
+
+# updates.ssl_context: the frozen Windows build's CA bundle, one rule for every HTTPS call of Spola
+from . import updates
 
 TIMEOUT = 30
 TRASH_TIMEOUT = 40              # measured on 2026-10-30: 88 pages, most under 1 s, the first 10 s, the last 15 s
@@ -54,22 +56,6 @@ class Activity:
     user_agent: str
 
 
-def _ssl_context():
-    """The frozen Windows build ships a CA bundle: MSYS2's OpenSSL does not
-    always see the Windows certificate store (as in p7m-extractor)."""
-    import ssl
-    import sys
-    from pathlib import Path
-    context = ssl.create_default_context()
-    bundled = Path(getattr(sys, "_MEIPASS", "")) / "certs" / "ca-bundle.crt"
-    if getattr(sys, "frozen", False) and bundled.is_file():
-        try:
-            context.load_verify_locations(cafile=str(bundled))
-        except (ssl.SSLError, OSError):
-            pass
-    return context
-
-
 class _PasswordStaysHome(urllib.request.HTTPRedirectHandler):
     """urllib passes every header on to wherever a redirect leads, the app
     password too: here it follows only to the same host, over https."""
@@ -84,7 +70,7 @@ class _PasswordStaysHome(urllib.request.HTTPRedirectHandler):
 
 
 def _open(request: urllib.request.Request, timeout: float):
-    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl_context()), _PasswordStaysHome())
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=updates.ssl_context()), _PasswordStaysHome())
     return opener.open(request, timeout=timeout)
 
 
@@ -201,18 +187,6 @@ def activity(user: str, password: str, mount_id: str, since_ms: int) -> list[Act
         except (KeyError, TypeError, ValueError):
             continue
     return out
-
-
-_LINK_CONTENT = re.compile(r"/content/links/([0-9A-Za-z-]+)/files/get\b")
-
-
-def share_page(url: str) -> str:
-    """The page of a share link, to give to someone: rclone link answers
-    with the link's direct download (.../content/links/<id>/files/get),
-    which Koofr refuses when opened from elsewhere ("Hotlinking not
-    allowed"); the page is .../links/<id>. Any other URL as it is."""
-    m = _LINK_CONTENT.search(url)
-    return f"{KOOFR_WEB}/links/{m.group(1)}" if m else url
 
 
 def web_url(mount_id: str | None, path: str) -> str:

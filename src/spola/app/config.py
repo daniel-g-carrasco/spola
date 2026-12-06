@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import tempfile
@@ -24,6 +25,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from spola.data import atomic
+from .log import note
 
 CONFIG_VERSION = 1
 # from one format version to the next, in order: {from_version: step}
@@ -58,6 +60,11 @@ class Pair:
     def new_id() -> str:
         return secrets.token_hex(6)
 
+    @staticmethod
+    def valid_id(pair_id: str) -> bool:
+        """The form of new_id: the id names folders of the pair's state."""
+        return re.fullmatch(r"[0-9a-f]{12}", pair_id) is not None
+
     @property
     def name(self) -> str:
         return Path(self.local).name or self.local
@@ -91,6 +98,8 @@ class Config:
     extra: dict = field(default_factory=dict, compare=False, repr=False)
     # what load() had to do to read the file (Notice); never saved
     notices: list = field(default_factory=list, compare=False, repr=False)
+    # pairs in the file not used, as they were (from_json says why): written back
+    left_out: list = field(default_factory=list, compare=False, repr=False)
 
     @property
     def bwlimit(self) -> str | None:
@@ -107,18 +116,22 @@ class Config:
     def to_json(self) -> dict:
         data = asdict(self)
         extra, pairs = data.pop("extra"), data.pop("pairs")
-        del data["notices"]
+        del data["notices"], data["left_out"]
         out = {**extra, **data}
-        out["pairs"] = [{**p.pop("extra"), **p} for p in pairs]
+        out["pairs"] = [{**p.pop("extra"), **p} for p in pairs] + self.left_out
         out["version"] = CONFIG_VERSION
         return out
 
     @classmethod
     def from_json(cls, data) -> "Config":
-        """ValueError or TypeError when `data` is not a configuration."""
+        """ValueError or TypeError when `data` is not a configuration. A pair
+        whose id is not one Spola makes, or whose folder is not an absolute
+        path, is left out (the others stay), noted in the log and written
+        back as it was: never used for a path of Spola's own nor given to
+        rclone."""
         if not isinstance(data, dict) or not isinstance(data.get("pairs", []), list):
             raise ValueError("not a Spola configuration")
-        own = {"extra", "notices", "version", "pairs"}
+        own = {"extra", "notices", "left_out", "version", "pairs"}
         known = {f.name for f in fields(cls)} - own
         pair_known = {f.name for f in fields(Pair)} - own
         cfg = cls(**_typed(cls, {k: v for k, v in data.items() if k in known}))
@@ -128,7 +141,13 @@ class Config:
                 raise ValueError("not a Spola configuration")
             pair = Pair(**_typed(Pair, {k: v for k, v in p.items() if k in pair_known}))
             pair.extra = {k: v for k, v in p.items() if k not in pair_known}
-            cfg.pairs.append(pair)
+            wrong = ("its id is not one Spola makes" if not Pair.valid_id(pair.id)
+                     else "its folder is not an absolute path" if not os.path.isabs(pair.local) else "")
+            if wrong:
+                note(f"settings: a pair left out, {wrong}: {pair.id!r} {pair.local!r}")
+                cfg.left_out.append(p)
+            else:
+                cfg.pairs.append(pair)
         return cfg
 
 

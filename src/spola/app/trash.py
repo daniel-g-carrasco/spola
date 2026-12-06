@@ -96,18 +96,28 @@ def under(path: str, root: str) -> bool:
     return root == "" or path.casefold() == root.casefold() or path.casefold().startswith(root.casefold() + "/")
 
 
+def in_folder(entry: Entry, mount_id: str, root: str) -> bool:
+    """An entry of the account's trash from the synced folder `root` of the mount."""
+    return entry.mount_id == mount_id and under(entry.path, root)
+
+
 def read(api, mount_id: str, root: str, since: int = 0,
          cancelled: Callable[[], bool] = lambda: False) -> list[Entry]:
     """The trash entries under `root` (newest first), deleted at `since` or later."""
     found, cursor = [], None
     for _page in range(MAX_PAGES):
         entries, cursor_next = api.page(cursor)
-        found += [e for e in entries if e.mount_id == mount_id and under(e.path, root) and e.deleted >= since]
+        found += [e for e in entries if in_folder(e, mount_id, root) and e.deleted >= since]
         if (not entries or not cursor_next or cursor_next == cursor or cancelled()
                 or min(e.deleted for e in entries) < since):
             break
         cursor = cursor_next
     return found
+
+
+def folder_deletions(entries: list[Entry], mount_id: str, root: str) -> list[Deletion]:
+    """The deletions of one synced folder, out of the account's whole trash."""
+    return deletions([e for e in entries if in_folder(e, mount_id, root)])
 
 
 def deletions(entries: list[Entry]) -> list[Deletion]:

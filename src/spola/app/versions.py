@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import tempfile
 import time
 from collections.abc import Iterable
@@ -37,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from spola.core import places
+from spola.data import atomic
 from .config import Pair
 from spola.i18n import translation_for, _
 from .storage import Paths
@@ -105,26 +107,13 @@ def read_manifest(paths: Paths, pair_id: str, run: str) -> dict[str, str]:
 
 def write_manifest(paths: Paths, pair_id: str, run: str, reasons: dict[str, str]) -> None:
     """The run's manifest, merged with what it says already, written whole
-    or not at all (temporary file, fsync, rename)."""
+    or not at all (data/atomic.py)."""
     if run_time(run) is None:
         raise ValueError(f"not a run: {run!r}")
     merged = read_manifest(paths, pair_id, run)
     merged.update({rel: reason for rel, reason in reasons.items() if reason in REASONS})
-    target = manifest_path(paths, pair_id, run)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".manifest-", suffix=".tmp", dir=target.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"format": 1, "run": run, "files": merged}, f, ensure_ascii=False, sort_keys=True)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, target)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except FileNotFoundError:
-            pass
-        raise
+    data = json.dumps({"format": 1, "run": run, "files": merged}, ensure_ascii=False, sort_keys=True)
+    atomic.write_bytes(manifest_path(paths, pair_id, run), data.encode("utf-8"))
 
 
 def files_of_run(paths: Paths, pair_id: str, run: str) -> list[tuple[str, int]]:
@@ -266,14 +255,20 @@ def copy_path(paths: Paths, version: Version) -> Path:
     return paths.backup_dir(version.pair_id) / version.run / version.rel
 
 
-def _copy_in(src: Path, dest: str) -> None:
+def _copy_in(src: Path, dest: str, read_only: bool = False) -> None:
     """A copy of `src` at `dest`, whole or not at all (a temporary name in
-    the same folder, then a rename)."""
+    the same folder, then a rename); `read_only`: made so before it takes
+    the place of what was at `dest`."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=".spola-restore-", dir=os.path.dirname(dest))
     os.close(fd)
     try:
         shutil.copy2(src, tmp)
+        if read_only:
+            os.chmod(tmp, 0o444)
+            if os.path.lexists(dest):
+                # Windows refuses to replace a read-only file
+                os.chmod(dest, stat.S_IREAD | stat.S_IWRITE)
         os.replace(tmp, dest)
     except BaseException:
         try:
@@ -317,7 +312,14 @@ def open_copy(paths: Paths, version: Version, folder: str) -> str:
     opening it with the default app without any chance of changing it."""
     name = os.path.basename(version.rel)
     target = os.path.join(folder, version.run, name)
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    shutil.copy2(copy_path(paths, version), target)
-    os.chmod(target, 0o444)
+    src = copy_path(paths, version)
+    try:
+        here, kept = os.stat(target), os.stat(src)
+        if here.st_size == kept.st_size and abs(here.st_mtime - kept.st_mtime) < 2:
+            # opened before (a kept copy never changes): the same file again,
+            # also while an app holds it open, as Windows' Word does
+            return target
+    except OSError:
+        pass
+    _copy_in(src, target, read_only=True)
     return target

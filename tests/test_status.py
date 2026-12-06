@@ -51,6 +51,28 @@ class SnapshotTest(unittest.TestCase):
         data = status.snapshot(engine)
         self.assertEqual((data["overall"], data["blocked"], data["signed_in"]), ("paused", "not-signed-in", False))
 
+    def test_the_progress_is_the_windows_also_while_deleting(self):
+        # copies done, 30 of 100 deletions on Koofr: not 100 % for minutes
+        rt = fake_engine().runtime["p1"]
+        rt.activity.deletes_queued = 100
+        rt.stats = {"totalBytes": 1000, "bytes": 1000, "totalTransfers": 5, "transfers": 5, "deletes": 30}
+        self.assertEqual(status._progress(rt)["fraction"], 0.3)
+
+    def test_the_status_file_and_the_window_agree(self):
+        from spola.core.progress import progress_text
+        table = [({"totalBytes": 2000, "bytes": 500, "totalTransfers": 4, "transfers": 1}, 0),
+                 ({"totalTransfers": 4, "transfers": 3}, 0),
+                 ({"totalBytes": 1000, "bytes": 1000, "totalTransfers": 5, "transfers": 5, "deletes": 30}, 100),
+                 ({"totalBytes": 1000, "bytes": 1000, "totalTransfers": 5, "transfers": 5, "deletes": 30}, 0),
+                 ({"deletes": 120}, 100),
+                 ({"deletes": 3, "deletedDirs": 2}, 10),
+                 ({"checks": 40}, 0),
+                 ({"totalBytes": 10, "bytes": 25, "totalTransfers": 1, "transfers": 1}, 0)]
+        rt = fake_engine().runtime["p1"]
+        for stats, queued in table:
+            rt.stats, rt.activity.deletes_queued = stats, queued
+            self.assertEqual(status._progress(rt)["fraction"], progress_text(stats, queued)[1], (stats, queued))
+
     def test_a_folder_whose_state_cannot_be_read_is_left_out(self):
         engine = fake_engine()
         engine.runtime["p1"].stats = {"bytes": "many", "totalBytes": 10}   # a bad value: that folder only

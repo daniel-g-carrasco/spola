@@ -134,6 +134,21 @@ class VersionsTest(unittest.TestCase):
         self.assertFalse(os.access(out, os.W_OK) and os.geteuid() != 0)
         self.assertTrue(versions.copy_path(self.paths, v).exists())
 
+    def test_a_version_opens_twice(self):
+        v = self.index().of("relazione.odt")[0]
+        first = versions.open_copy(self.paths, v, str(self.tmp / "cache"))
+        self.assertEqual(versions.open_copy(self.paths, v, str(self.tmp / "cache")), first)
+        self.assertEqual(Path(first).read_text(), "yesterday")
+        # a file of the same name left there, read-only, by something else:
+        # taken over by the version, read-only as well
+        os.chmod(first, 0o644)
+        Path(first).write_text("something else")
+        os.chmod(first, 0o444)
+        self.assertEqual(versions.open_copy(self.paths, v, str(self.tmp / "cache")), first)
+        self.assertEqual(Path(first).read_text(), "yesterday")
+        self.assertEqual(os.stat(first).st_mode & 0o777, 0o444)
+        self.assertEqual([n for n in os.listdir(Path(first).parent) if n != "relazione.odt"], [])
+
     def test_only_the_retention_deletes_and_it_takes_the_manifest(self):
         versions.write_manifest(self.paths, "p1", RUN1, {"relazione.odt": "replaced"})
         versions.write_manifest(self.paths, "p1", "20261001-000000", {"x": "deleted"})      # run gone by hand

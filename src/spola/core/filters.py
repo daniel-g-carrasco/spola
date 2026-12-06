@@ -4,7 +4,7 @@ refuses, the folder monitor, the states for the file managers, sharing).
 
 The file is rclone's own filter file (`--filter-from`), the default
 exclusions and whatever was added by hand. What is read here is the
-documented subset of rclone v1.75.2 fs/filter/filter.go and glob.go, held
+documented subset of rclone v1.76.0 fs/filter/filter.go and glob.go, held
 against rclone's own listings by the tests (test_filters.py):
 
 - "- pattern" and "+ pattern", the first rule that matches wins, a path no

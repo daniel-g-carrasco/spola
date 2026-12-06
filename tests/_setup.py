@@ -7,6 +7,7 @@ import importlib
 import os
 import shutil
 import sys
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,6 +42,10 @@ _userfolders.isolate()
 # Spola's catalogues in this checkout, for the tests that read a language
 # (translation_for); the interface itself in the source strings
 i18n.setup(TEXTDOMAIN, ROOT, "en")
+# Spola's Italian catalogue, as tools/compile_po.py writes it (not tracked):
+# the tests that read the Italian words skip without it, and say how to make it
+CATALOGUE = ROOT / "locale" / "it" / "LC_MESSAGES" / f"{TEXTDOMAIN}.mo"
+needs_catalogue = unittest.skipUnless(CATALOGUE.is_file(), "run tools/compile_po.py first")
 # the failures said as the app says them (__main__ names the log at start)
 from spola.app import log  # noqa: E402
 

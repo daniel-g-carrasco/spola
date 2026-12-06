@@ -102,6 +102,11 @@ SELECTION = [
 
 def checks():
     return ["a check of the app's own failed"] if os.environ.get("FAKE_CHECK") else []
+
+
+def at_end():
+    if os.environ.get("FAKE_EXIT_AFTER_REPORT"):
+        raise SystemExit(7)
 '''
 
 
@@ -168,6 +173,8 @@ class TheSuitesAndTheChoice(AMadeUpApp):
         self.assertEqual(nothing, [])
         chosen, _nothing = tool.choose(["tests/_setup.py"], known)          # a helper: everything
         self.assertEqual(sorted(chosen), sorted(known))
+        chosen, _nothing = tool.choose(["impronte/comune.json"], known)     # a common update can affect every suite
+        self.assertEqual(sorted(chosen), sorted(known))
         chosen, _nothing = tool.choose(["README.md"], known)                # no row names it: everything
         self.assertEqual(sorted(chosen), sorted(known))
         self.assertIn("README.md: no row names it: everything", chosen["group"])
@@ -212,6 +219,43 @@ class TheSuitesAndTheChoice(AMadeUpApp):
 
 
 class OneGroupInThisProcess(AMadeUpApp):
+    def test_a_required_group_cannot_pass_when_every_case_skips(self):
+        (self.app / "tests/test_passes.py").write_text(
+            "import unittest\n"
+            "@unittest.skip('no display')\n"
+            "class GUI(unittest.TestCase):\n    def test_window(self): pass\n", encoding="utf-8")
+        skipped = self.run_tool("--require-tests", "--names", "test_passes")
+        self.assertEqual(skipped.returncode, 1, skipped.stderr)
+        self.assertIn("No tests passed in the required group", skipped.stderr)
+        self.assertEqual(self.run_tool("--names", "test_passes").returncode, 0)
+        grouped = self.run_tool("--require-tests", "--parallel", "2", "test_passes", "group")
+        self.assertEqual(grouped.returncode, 1, grouped.stdout + grouped.stderr)
+
+    def test_a_module_skip_and_a_skipped_subtest_do_not_hide_a_real_test(self):
+        (self.app / "tests/test_skipped.py").write_text(
+            "import unittest\nraise unittest.SkipTest('no display')\n", encoding="utf-8")
+        (self.app / "tests/test_passes.py").write_text(
+            "import unittest\nclass Groups(unittest.TestCase):\n"
+            "    def test_group(self):\n        with self.subTest(value=0):\n"
+            "            self.skipTest('unsupported input')\n"
+            "        with self.subTest(value=1):\n            self.assertEqual(2+2, 4)\n", encoding="utf-8")
+        run = self.run_tool("--require-tests", "tests")
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_a_group_with_only_skipped_subtests_is_red(self):
+        (self.app / "tests/test_passes.py").write_text(
+            "import unittest\nclass GUI(unittest.TestCase):\n    def test_window(self):\n"
+            "        with self.subTest(toolkit='windows'):\n            self.skipTest('no display')\n", encoding="utf-8")
+        run = self.run_tool("--require-tests", "--names", "test_passes")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertIn("No tests passed in the required group", run.stderr)
+
+    def test_an_empty_required_group_is_red(self):
+        (self.app / "tests/test_passes.py").write_text("", encoding="utf-8")
+        run = self.run_tool("--require-tests", "--names", "test_passes")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertIn("No tests passed in the required group", run.stderr)
+
     def test_the_whole_folder_passes_and_the_result_is_written(self):
         report = self.base / "result.json"
         done = self.run_tool("tests", "--report", str(report), "--durations", "2")
@@ -268,6 +312,12 @@ class OneGroupInThisProcess(AMadeUpApp):
 
 
 class SeveralSuitesAsProcesses(AMadeUpApp):
+    def test_a_process_that_fails_after_its_report_is_still_red(self):
+        self.configure()
+        run = self.run_tool("--all", FAKE_EXIT_AFTER_REPORT="1")
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("exit code 7", run.stdout)
+
     def test_every_suite_runs_and_the_table_adds_them_up(self):
         done = self.run_tool("--all", "--parallel", "2")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

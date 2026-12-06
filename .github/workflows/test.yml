@@ -1,35 +1,49 @@
 name: Test
 
 # The tests, called by every workflow that publishes something (Build,
-# Flatpak repository): nothing reaches users without them. The GTK dialogs
-# run on a display of their own (xvfb), on the Ubuntu that has libadwaita
-# 1.6 or later, which they need.
+# Flatpak repository): nothing reaches users without them. "core" runs them
+# where GTK is missing (the oldest Python of the two, the dialogs skipped);
+# "gtk" runs them all again on a display of their own (xvfb), on the Ubuntu
+# that has libadwaita 1.6 or later, and fails if one of them was skipped
+# for want of GTK, a display or rclone.
 
 on:
   workflow_call:
 
 env:
-  RCLONE_VERSION: "1.75.2"
+  # the same rclone as windows.yml and the Flatpak manifest
+  # (tests/test_rclone_pins.py; rclone-advisories.yml checks it weekly)
+  RCLONE_VERSION: "1.76.0"
   # the release's own SHA256SUMS, checked before anything of it runs
-  RCLONE_LINUX_SHA256: "349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702"
+  RCLONE_LINUX_SHA256: "b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7"
 
 jobs:
   core:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Install PyGObject, gettext, rclone and the validators
+      - name: Install PyGObject, gettext, rclone, minisign and the validators
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-glib-2.0 gettext desktop-file-utils appstream
-          pipx install ruff
+          sudo apt-get install -y python3-gi gir1.2-glib-2.0 gettext desktop-file-utils appstream minisign
           curl -fsSL -o rclone.zip "https://github.com/rclone/rclone/releases/download/v${RCLONE_VERSION}/rclone-v${RCLONE_VERSION}-linux-amd64.zip"
           echo "${RCLONE_LINUX_SHA256}  rclone.zip" | sha256sum -c -
           unzip -q rclone.zip
           echo "SPOLA_RCLONE=$PWD/rclone-v${RCLONE_VERSION}-linux-amd64/rclone" >> "$GITHUB_ENV"
-      - run: ruff check --select F,E9,B .
+      - name: Install Ruff, the version and hash of security.yml
+        # tests/test_workflows.py keeps the two the same; the rules are in
+        # tools/ruff.toml, the model's
+        run: |
+          printf '%s\n' 'ruff==0.17.5 --hash=sha256:40ca8afaac309b41a5b2e09e4e7beb1f824826b93c25697c4d74f573324fba4e' \
+            > "$RUNNER_TEMP/ruff-requirements.txt"
+          python3 -m venv "$RUNNER_TEMP/ruff"
+          "$RUNNER_TEMP/ruff/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/ruff-requirements.txt"
+      # by its path: the venv's bin on PATH would make it the python3 of the
+      # steps below too, a Python without PyGObject
+      - run: '"$RUNNER_TEMP/ruff/bin/ruff" check --config tools/ruff.toml .'
       - run: python3 tools/compile_po.py
       # warnings as unittest shows them, but PyGObject's on Python 3.14
       # (gi.events, at every run of the main loop: thousands of lines)
@@ -38,8 +52,6 @@ jobs:
         run: |
           desktop-file-validate data/io.github.daniel_g_carrasco.spola.desktop
           appstreamcli validate --no-net data/io.github.daniel_g_carrasco.spola.metainfo.xml
-      - name: Check that the Flatpak manifest pins the same rclone
-        run: grep -q "rclone-v${RCLONE_VERSION}.tar.gz" build-aux/flatpak/io.github.daniel_g_carrasco.spola.yaml
       - name: Check that the tag matches __version__
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -49,9 +61,11 @@ jobs:
           fi
 
   gtk:
-    # the dialogs: skipped silently wherever GTK 4 and libadwaita are missing,
-    # so they run here on purpose, on a display of their own
+    # every test, the dialogs with them: a module that needs GTK skips
+    # itself silently wherever GTK 4 and libadwaita are missing, so they all
+    # run here, and no list of modules can forget a new one
     runs-on: ubuntu-26.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -59,18 +73,29 @@ jobs:
       - name: Install GTK 4, libadwaita, a display and rclone
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-secret-1 xvfb gettext
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-secret-1 xvfb gettext minisign
           curl -fsSL -o rclone.zip "https://github.com/rclone/rclone/releases/download/v${RCLONE_VERSION}/rclone-v${RCLONE_VERSION}-linux-amd64.zip"
           echo "${RCLONE_LINUX_SHA256}  rclone.zip" | sha256sum -c -
           unzip -q rclone.zip
           echo "SPOLA_RCLONE=$PWD/rclone-v${RCLONE_VERSION}-linux-amd64/rclone" >> "$GITHUB_ENV"
       - run: python3 tools/compile_po.py
-      - name: The dialog tests, and that they really ran
+      - name: Every test on a display, and none skipped for want of GTK, a display or rclone
         run: |
           cd tests
-          xvfb-run -a python3 -W default -W "ignore::DeprecationWarning:gi.events" \
-            -m unittest -v test_add_folder test_import_dialog test_update_dialog \
-            test_preferences_dialog test_trash_dialog test_sharing_dialog test_app_sharing \
-            test_sync_answers test_terminate 2>&1 | tee ../gtk-tests.log
-          test "${PIPESTATUS[0]}" -eq 0
-          if grep -q "skipped=" ../gtk-tests.log; then echo "the GTK tests were skipped"; exit 1; fi
+          # the process ends by itself once the result is out (GTK can keep it
+          # alive while it is taken apart), and the output goes to a file, not
+          # to a pipe: on 06/12/2026 a process a test left behind held the pipe
+          # of tee open and the job waited until it was cancelled
+          rc=0
+          xvfb-run -a python3 -W default -W "ignore::DeprecationWarning:gi.events" -c '
+          import os, sys, unittest
+          program = unittest.main(module=None, argv=["unittest", "discover", "-s", ".", "-v"], exit=False)
+          sys.stdout.flush(); sys.stderr.flush()
+          os._exit(0 if program.result.wasSuccessful() else 1)
+          ' > ../gtk-tests.log 2>&1 || rc=$?
+          cat ../gtk-tests.log
+          echo "processes the tests left behind:"; pgrep -a -u "$(id -u)" python3 || echo "  none"
+          test "$rc" -eq 0
+          if grep -E "skipped '(GTK 4 and libadwaita|no display|rclone)" ../gtk-tests.log; then
+            echo "these tests were skipped here, where they must run"; exit 1
+          fi

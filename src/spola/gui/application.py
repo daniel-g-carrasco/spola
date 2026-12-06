@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from spola import APP_ID, APP_NAME, PACKAGE_DIR, WINDOWS, __version__
+from spola import APP_ID, APP_NAME, PACKAGE_DIR, WINDOWS, __version__, i18n
 from spola.app import autostart, config, file_managers, portal, recent, secrets
 from spola.app.account import Credentials  # noqa: E402
 from spola.app.dbus_service import SyncService  # noqa: E402
@@ -301,7 +301,13 @@ class SpolaApp(Adw.Application):
             self._offer_update(release, manual)
 
         project = services.project()
-        run_in_thread(lambda: updates.latest_release(project), done)
+        language = i18n.language()
+
+        def check():
+            # the notes in Italian when the release has them, else in English (updates.with_localized_notes)
+            return updates.with_localized_notes(project, updates.latest_release(project), language)
+
+        run_in_thread(check, done)
 
     def _syncing(self) -> bool:
         """A real sync is being prepared or running (not a preview)."""

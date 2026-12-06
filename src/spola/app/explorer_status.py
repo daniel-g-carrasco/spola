@@ -26,11 +26,10 @@ from __future__ import annotations
 import os
 import queue
 import threading
-import time
-import traceback
 
 from spola.data import listings
 from . import cloudfiles
+from .log import complain
 from .rclone import MODIFY_WINDOW_NS, Result, default_excluded
 
 
@@ -152,23 +151,11 @@ class ExplorerStatus:
                 break
             try:
                 job()
-            except Exception:  # a folder the shell refuses: no status, no harm
-                self._log()
+            except Exception as e:  # a folder the shell refuses: no status, no harm
+                complain("File Explorer's sync status", e)
         for key in self._connected.values():
             cloudfiles.disconnect(key)
         self._connected.clear()
-
-    def _log(self) -> None:
-        """The exception being handled, at the end of a small log in Spola's
-        state folder (kept under 100 kB): what went wrong, for a bug report."""
-        try:
-            path = self.engine.paths.state / "explorer.log"
-            if path.exists() and path.stat().st_size > 100_000:
-                path.unlink()
-            with open(path, "a", encoding="utf-8") as f:
-                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + traceback.format_exc() + "\n")
-        except Exception:
-            pass
 
     def _match(self, pairs: list[tuple[str, str, str]]) -> None:
         if not self._sid:
@@ -184,8 +171,8 @@ class ExplorerStatus:
                     cloudfiles.disconnect(self._connected.pop(pid))
                 try:
                     cloudfiles.unregister(identity)
-                except OSError:
-                    self._log()             # the others still go
+                except OSError as e:        # the others still go
+                    complain("taking a folder out of File Explorer", e)
         known = set(cloudfiles.registered())
         for identity, (pid, local, name) in wanted.items():
             if pid in self._connected or pid in self._refused:

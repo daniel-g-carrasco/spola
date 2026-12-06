@@ -8,7 +8,8 @@
 #
 # rclone is built from its release tarball plus the vendor tarball rclone
 # publishes with every release, so the build needs no network and the
-# version is pinned here (keep RCLONE_VERSION in build.yml in step).
+# version is pinned here, as in test.yml (RCLONE_VERSION) and windows.yml
+# (SPOLA_RCLONE_RELEASE): tests/test_rclone_pins.py fails when they differ.
 app-id: io.github.daniel_g_carrasco.spola
 branch: stable
 runtime: org.gnome.Platform
@@ -56,16 +57,16 @@ modules:
         CGO_ENABLED: "0"
     build-commands:
       - go version
-      - go build -mod=vendor -trimpath -tags noselfupdate -ldflags "-s -w -X github.com/rclone/rclone/fs.Version=v1.75.2" -o rclone .
+      - go build -mod=vendor -trimpath -tags noselfupdate -ldflags "-s -w -X github.com/rclone/rclone/fs.Version=v1.76.0" -o rclone .
       - install -Dm755 rclone /app/bin/rclone
       - /app/bin/rclone version
     sources:
       - type: archive
-        url: https://github.com/rclone/rclone/releases/download/v1.75.2/rclone-v1.75.2.tar.gz
-        sha256: fa64537e7276196310dbb0bcea6330f03b40e5790197b88f14cce6a19f40eb67
+        url: https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0.tar.gz
+        sha256: fa2b2e4ae56c4f1b91102285b736596e2a028be77cb2aaa5a0df53f3a7fc5902
       - type: archive
-        url: https://github.com/rclone/rclone/releases/download/v1.75.2/rclone-v1.75.2-vendor.tar.gz
-        sha256: 69b356c0b1800052c33ce0e0e11f18df8717a721aab346b553dc1ab44c8caae8
+        url: https://github.com/rclone/rclone/releases/download/v1.76.0/rclone-v1.76.0-vendor.tar.gz
+        sha256: 7706e9d6b11971a096406a1e876db3946c73f11a64327a7457545443b13f4cc0
         dest: vendor
 
   - name: spola

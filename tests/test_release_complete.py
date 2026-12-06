@@ -15,7 +15,8 @@ from pathlib import Path
 import _setup
 
 ROOT = _setup.ROOT
-FILES = ("spola.flatpak", "spola-setup-v1.2.3-windows-x64.exe", "spola-setup-v1.2.3-windows-x64.exe.minisig",
+FILES = ("spola.flatpak", "spola.flatpak.minisig",
+         "spola-setup-v1.2.3-windows-x64.exe", "spola-setup-v1.2.3-windows-x64.exe.minisig",
          "spola-v1.2.3-windows-x64-portable.zip", "spola-v1.2.3-windows-x64-portable.zip.minisig")
 
 

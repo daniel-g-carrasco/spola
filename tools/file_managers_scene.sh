@@ -46,7 +46,7 @@ dbus-run-session -- bash -c '
                  echo "plugin path: $QT_PLUGIN_PATH" ;;
         thunar) timeout 5 thunar "$HOME" >/dev/null 2>&1 || true ;;
     esac
-    python3 -c "import sys; sys.path.insert(0, \"/src/src\"); from spola import file_managers as f; print(\"installed:\", [str(p) for p in f.install() if \"emblem\" not in str(p) and \"locale\" not in str(p)])"
+    python3 -c "import sys; sys.path.insert(0, \"/src/src\"); from spola.app import file_managers as f; print(\"installed:\", [str(p) for p in f.install() if \"emblem\" not in str(p) and \"locale\" not in str(p)])"
     # changes for Spola to find: a conflict, an Office lock file, a large file uploaded slowly
     echo "edited here" > "$HOME/Projects/report.odt"
     echo "edited elsewhere" > "$SPOLA_DEV_REMOTE/Projects/report.odt"
