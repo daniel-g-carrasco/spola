@@ -472,20 +472,21 @@ class EngineTest(unittest.TestCase):
         # the rename would land outside the pair
         outside = self.tmp / "elsewhere"
         outside.mkdir()
-        (outside / "bad|name.txt").write_text("someone else's")
+        # (an emoji: a name Koofr refuses that every system can write)
+        (outside / "bad\U0001F534name.txt").write_text("someone else's")
         os.symlink(outside, self.local / "sub")
-        done, errors = self.engine.rename_refused("p1", [("sub/bad|name.txt", "sub/bad-name.txt")])
+        done, errors = self.engine.rename_refused("p1", [("sub/bad\U0001F534name.txt", "sub/bad-name.txt")])
         self.assertEqual(done, 0)
         self.assertEqual(len(errors), 1)
         self.assertIn("no longer a plain folder", errors[0])
-        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["bad|name.txt"])
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["bad\U0001F534name.txt"])
         # and a root that is no longer the paired folder renames nothing either
-        (self.local / "bad|top.txt").write_text("x")
+        (self.local / "bad\U0001F534top.txt").write_text("x")
         (self.local / preflight.ROOT_MARKER).write_text("ffffffffffff\n")
-        done, errors = self.engine.rename_refused("p1", [("bad|top.txt", "bad-top.txt")])
+        done, errors = self.engine.rename_refused("p1", [("bad\U0001F534top.txt", "bad-top.txt")])
         self.assertEqual(done, 0)
         self.assertIn("replaced by a different one", errors[0])
-        self.assertTrue((self.local / "bad|top.txt").exists())
+        self.assertTrue((self.local / "bad\U0001F534top.txt").exists())
 
     def test_a_move_from_koofr_is_not_taken_for_a_change_here(self):
         self.align()

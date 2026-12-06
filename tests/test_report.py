@@ -2,6 +2,7 @@
 the shared lines of diagnostics.py with Spola's on top (MN-11), and nothing
 of the user's in a text made to be pasted in a public issue (S-06)."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -65,7 +66,7 @@ class ReportTest(unittest.TestCase):
             shared.assert_called_once()
             shared_storage.assert_called_once_with(paths)
             first = text.splitlines()[0]
-            self.assertRegex(first, r"^Spola \S+ \((Flatpak|host, from the sources)\), Python ")
+            self.assertRegex(first, r"^Spola \S+ \((Flatpak|host|Windows)(, from the sources)?\), Python ")
             self.assertEqual(text.splitlines()[1], "GTK 4.99")
             self.assertIn("check updates True", text)
             self.assertIn("settings file: recovered config.json.damaged", text)
@@ -125,7 +126,7 @@ class NothingOfTheUserTest(unittest.TestCase):
                        "a1b2c3d4"):
             self.assertNotIn(secret, text)
         self.assertIn("[0123456789ab] folder-1 (in ~) <-> folder-1 on Koofr", text)
-        self.assertIn("settings: ~/.config/spola/config.json", text)
+        self.assertIn("settings: " + os.path.join("~", ".config", "spola", "config.json"), text)
         self.assertIn("rclone: ~/bin/rclone", text)
         self.assertIn("python: ~/.venv/bin/python3", text)
         # what happened stays

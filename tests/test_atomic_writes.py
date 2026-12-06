@@ -87,7 +87,7 @@ class AtomicWritesTest(unittest.TestCase):
 
     def test_compressed_run_log(self):
         log = self.root / "run.jsonl"
-        log.write_text('{"a": 1}\n')
+        log.write_bytes(b'{"a": 1}\n')            # (bytes: write_text would make it \r\n on Windows)
         target = runner.compress(log)
         self.assert_refused_twice()
         self.assertEqual(gzip.decompress(target.read_bytes()), b'{"a": 1}\n')

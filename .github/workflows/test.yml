@@ -20,6 +20,7 @@ env:
 jobs:
   core:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -40,8 +41,9 @@ jobs:
             > "$RUNNER_TEMP/ruff-requirements.txt"
           python3 -m venv "$RUNNER_TEMP/ruff"
           "$RUNNER_TEMP/ruff/bin/pip" install --quiet --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/ruff-requirements.txt"
-          echo "$RUNNER_TEMP/ruff/bin" >> "$GITHUB_PATH"
-      - run: ruff check --config tools/ruff.toml .
+      # by its path: the venv's bin on PATH would make it the python3 of the
+      # steps below too, a Python without PyGObject
+      - run: '"$RUNNER_TEMP/ruff/bin/ruff" check --config tools/ruff.toml .'
       - run: python3 tools/compile_po.py
       # warnings as unittest shows them, but PyGObject's on Python 3.14
       # (gi.events, at every run of the main loop: thousands of lines)
@@ -63,6 +65,7 @@ jobs:
     # itself silently wherever GTK 4 and libadwaita are missing, so they all
     # run here, and no list of modules can forget a new one
     runs-on: ubuntu-26.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -79,8 +82,15 @@ jobs:
       - name: Every test on a display, and none skipped for want of GTK, a display or rclone
         run: |
           cd tests
-          xvfb-run -a python3 -W default -W "ignore::DeprecationWarning:gi.events" \
-            -m unittest discover -s . -v 2>&1 | tee ../gtk-tests.log
+          # the process ends by itself once the result is out: GTK can keep it
+          # alive while it is taken apart (the windows of the dialog tests),
+          # which kept this job waiting two hours on 06/12/2026
+          xvfb-run -a python3 -W default -W "ignore::DeprecationWarning:gi.events" -c '
+          import os, sys, unittest
+          program = unittest.main(module=None, argv=["unittest", "discover", "-s", ".", "-v"], exit=False)
+          sys.stdout.flush(); sys.stderr.flush()
+          os._exit(0 if program.result.wasSuccessful() else 1)
+          ' 2>&1 | tee ../gtk-tests.log
           test "${PIPESTATUS[0]}" -eq 0
           if grep -E "skipped '(GTK 4 and libadwaita|no display|rclone)" ../gtk-tests.log; then
             echo "these tests were skipped here, where they must run"; exit 1

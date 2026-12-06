@@ -42,7 +42,9 @@ class WorkflowsTest(unittest.TestCase):
         self.assertEqual(re.findall(pin, text("test.yml")), re.findall(pin, text("security.yml")))
         self.assertEqual(len(re.findall(pin, text("test.yml"))), 1)
         self.assertIn("--require-hashes", jobs("test.yml")["core"])
-        self.assertIn("ruff check --config tools/ruff.toml .", jobs("test.yml")["core"])
+        self.assertRegex(jobs("test.yml")["core"], r'ruff"? check --config tools/ruff\.toml \.')
+        # never on PATH: the venv's python3 would run the tests, without PyGObject
+        self.assertNotRegex(jobs("test.yml")["core"], r"ruff/bin\"? >> \"?\$GITHUB_PATH")
         self.assertNotRegex(text("test.yml"), r"pipx install ruff")
         version = tuple(int(n) for n in re.search(r"ruff==([0-9.]+)", text("test.yml")).group(1).split("."))
         rules = (_setup.ROOT / "tools" / "ruff.toml").read_text(encoding="utf-8")
@@ -52,7 +54,8 @@ class WorkflowsTest(unittest.TestCase):
     def test_the_gtk_job_runs_every_test_and_fails_on_the_wrong_skips(self):
         gtk = jobs("test.yml")["gtk"]
         self.assertIn("xvfb-run -a python3", gtk)
-        self.assertIn("-m unittest discover -s . -v", gtk)
+        self.assertIn('argv=["unittest", "discover", "-s", ".", "-v"]', gtk)
+        self.assertIn("os._exit(", gtk)                                  # GTK must not keep it alive at the end
         self.assertNotRegex(gtk, r"-m unittest -v test_")              # no list of modules to forget one
         self.assertIn("""grep -E "skipped '(GTK 4 and libadwaita|no display|rclone)" ../gtk-tests.log""", gtk)
         self.assertIn('test "${PIPESTATUS[0]}" -eq 0', gtk)

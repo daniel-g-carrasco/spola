@@ -103,8 +103,9 @@ class TlsTest(unittest.TestCase):
                 updates._get(services.project(), "https://api.github.com/x", 1)
                 contexts.append(urlopen.call_args.kwargs["context"])
         bundled = [c.get_ca_certs(binary_form=True) for c in contexts]
-        self.assertEqual(bundled[0], [base64.b64decode(CERT)])
-        self.assertEqual(bundled[0], bundled[1])
+        # (on Windows the default context holds the system's certificates too)
+        self.assertIn(base64.b64decode(CERT), bundled[0])
+        self.assertEqual(sorted(bundled[0]), sorted(bundled[1]))
 
 
 class RedirectTest(unittest.TestCase):
