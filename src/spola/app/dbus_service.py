@@ -382,8 +382,11 @@ class SyncService:
     # -- signals -------------------------------------------------------------------
 
     def _emit(self, name: str, params: GLib.Variant) -> None:
-        if self.connection:
-            self.connection.emit_signal(None, OBJECT_PATH, INTERFACE, name, params)
+        if self.connection and not self.connection.is_closed():
+            try:
+                self.connection.emit_signal(None, OBJECT_PATH, INTERFACE, name, params)
+            except GLib.Error:
+                pass    # the session bus went away (the session ends): no file manager to tell
 
     def _on_paths_changed(self, _engine, pair_id: str, rels) -> None:
         pair = self.engine.cfg.pair(pair_id)

@@ -130,8 +130,10 @@ def status_detail(engine: Engine, pair_id: str, short: bool) -> str:
         if syncing_for_real(engine, pair_id):
             return progress_text(rt.stats, rt.activity.deletes_queued)[0]
         return rt.message
-    if rt.status is Status.PENDING and (engine.confirmed_waiting(pair_id) or engine.waits_behind(pair_id)):
+    if rt.status is Status.PENDING and (other := engine.waits_behind(pair_id)):
         # one folder syncs at a time: "changes waiting" alone would not say for what
+        return (_("after “{name}”") if short else _("It starts as soon as “{name}” is done.")).format(name=other)
+    if rt.status is Status.PENDING and engine.confirmed_waiting(pair_id):
         return _("starts after the sync in progress") if short else \
             _("It starts as soon as the sync in progress is done.")
     if rt.status is Status.CONFLICTS:

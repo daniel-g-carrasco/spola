@@ -331,14 +331,12 @@ class TrayIcon:
     def _props_updated(self) -> None:
         dirty, self._dirty = self._dirty, set()
         updated = [(i, self._by_id[i].props()) for i in sorted(dirty) if i in self._by_id]
-        if self.connection and updated:
-            self.connection.emit_signal(None, MENU_PATH, "com.canonical.dbusmenu", "ItemsPropertiesUpdated",
-                                        GLib.Variant("(a(ia{sv})a(ias))", (updated, [])))
+        if updated:
+            self._signal(MENU_PATH, "com.canonical.dbusmenu", "ItemsPropertiesUpdated",
+                         GLib.Variant("(a(ia{sv})a(ias))", (updated, [])))
 
     def _layout_updated(self) -> None:
-        if self.connection:
-            self.connection.emit_signal(None, MENU_PATH, "com.canonical.dbusmenu", "LayoutUpdated",
-                                        GLib.Variant("(ui)", (self.revision, 0)))
+        self._signal(MENU_PATH, "com.canonical.dbusmenu", "LayoutUpdated", GLib.Variant("(ui)", (self.revision, 0)))
 
     # -- D-Bus: item -----------------------------------------------------------------
 
@@ -354,9 +352,13 @@ class TrayIcon:
         except GLib.Error:
             pass   # no tray host right now: we stay registered for the next one
 
-    def _signal(self, path: str, iface: str, name: str) -> None:
-        if self.connection:
-            self.connection.emit_signal(None, path, iface, name, None)
+    def _signal(self, path: str, iface: str, name: str, args: GLib.Variant | None = None) -> None:
+        """Every signal of the tray goes out here."""
+        if self.connection and not self.connection.is_closed():
+            try:
+                self.connection.emit_signal(None, path, iface, name, args)
+            except GLib.Error:
+                pass    # the session bus went away (the session ends): nobody to tell
 
     def _item_get(self, _conn, _sender, _path, _iface, prop):
         tooltip = (self.icon_name, [], self.tooltip_title, self.tooltip_body)

@@ -989,3 +989,57 @@ Quindi il file veniva cercato dove nessuno guardava i cambiamenti. In una cartel
 **Non verificato**: Windows (i segni di Esplora file e il sorvegliante di Windows usano la stessa funzione, ma lì le prove le fa l'automazione al push); il caso vero della notte del 21/11 non si può più riprodurre com'era (il file è stato rinominato, il programma riavviato). **Trovato e non toccato**: `tools/nautilus_smoke.sh`, `tools/file_managers_scene.sh` e una riga di `tools/screenshots.sh` importano ancora `spola.file_managers` (dal passaggio a strati è `spola.app.file_managers`); in `tools/screenshots.sh` corretti solo i due import che servivano alle schermate di questo lavoro. Con una cartella di lavoro dal percorso molto lungo bisync fallisce (il nome dei suoi elenchi supera i 255 caratteri) e `spola align` esce con 1 senza dire perché.
 
 **`root_dev` diverso da quello della cartella** (tre coppie di Daniel: 61 e 48 contro 58, stesso inode): su btrfs il numero di dispositivo di un sottovolume è anonimo e cambia tra un avvio e l'altro; decide il segnaposto `.spola-root`, e `root_dev`/`root_ino` servono solo se il segnaposto manca. Non va tolto; andrebbe rinfrescato da solo ogni volta che il segnaposto conferma la cartella (non fatto: da decidere).
+
+
+## Appendice AW. Una sincronizzazione interrotta e il turno perso (2026-12-06, 0.3.52)
+
+Visto da Daniel il 06/12/2026 sul portatile: la cartella `camera-roll` in «Errore, A previous sync was interrupted: trying again in 3 min», più di un'ora dopo, e nessun modo di uscirne.
+
+**Cosa è successo** (giornale di systemd, registri di rclone, lucchetto di bisync, in sola lettura):
+
+| Ora | Fatto |
+|---|---|
+| 10:36:24 | parte un giro di `camera-roll`: 13 GiB da caricare |
+| 10:44:24 | ultimo rinnovo del lucchetto di bisync (`--max-lock 2m`: scade alle 10:46:24) |
+| 10:45:00 | la sessione si chiude: systemd ferma Spola e rclone in un secondo, il lucchetto resta |
+| 10:46:00 | nuova sessione, Spola riparte |
+| 10:46:15 | primo giro di `camera-roll`: «Valid lock file found... (9s from now)», «prior lock file found»; errore, nuovo tentativo tra 3 minuti |
+| dalle 10:46 | `archive` prende il turno: 35 GB, ore di caricamento |
+| 10:49 in poi | il nuovo tentativo di `camera-roll` è in coda dietro `archive`; la pagina resta su «Errore... tra 3 min»; «Sincronizza ora» lo mette in coda allo stesso posto |
+
+**Cause**, in `src/spola/app/engine.py` della 0.3.51:
+
+- il lucchetto di un giro finito male, ancora valido per pochi secondi, faceva fallire il giro (ramo `locked` di `_handle_outcome`), e il turno passava alla cartella dopo;
+- un nuovo tentativo messo in coda lasciava lo stato `ERROR` con il messaggio dei minuti (`_enqueue`, `_idle_status`);
+- «Sincronizza ora» si metteva in fondo alla coda, dietro i giri automatici.
+
+**Rimedio.**
+- `jobs.bisync_lock_expires` legge la scadenza del lucchetto di bisync (JSON con `TimeExpires`, nanosecondi di Go).
+- `engine._outwait_bisync_lock`, nel thread che prepara il giro, aspetta quella scadenza se arriva entro `jobs.LOCK_WAIT_MAX_S` (150 s), tenendo il turno; lo stato dice «Picking up an interrupted sync…». Non cancella il lucchetto: lo lascia scadere come vuole rclone, perché un rclone ancora vivo (riga di comando, processo rimasto) lo rinnova, e allora il giro fallisce e riprova come prima. Il lucchetto di Spola non lo dimostra: è `O_CLOEXEC`, non passa a rclone.
+- `_enqueue` toglie il timer del nuovo tentativo quando un giro della cartella entra in coda e porta lo stato da `ERROR` a `PENDING`; `_idle_status` fa lo stesso.
+- Un giro chiesto con «Sincronizza ora» va subito dopo quelli chiesti o confermati prima, davanti ai giri automatici (`_next_in_line`).
+- La pagina dice il nome della cartella che si sta aspettando (`ui.status_detail`: «Parte appena finisce «archive».»).
+
+**Verificato** sul portatile con rclone 1.75.2 del Flatpak, cartelle temporanee e «Koofr» locale: `tests/test_interrupted_sync.py`, con il lucchetto scritto come lo scrive bisync. Sul codice della 0.3.51 le cinque prove danno 4 fallimenti e 1 errore, e la prima riproduce lo stesso messaggio visto da Daniel.
+
+**Fine della sessione (seconda parte, stesso giorno, 0.3.52).** Prove fatte sul portatile, con rclone 1.75.2 del Flatpak e cartelle temporanee:
+
+| Cosa | Esito |
+|---|---|
+| tempo concesso da systemd a un'app Flatpak dopo il SIGTERM | 5 s (`TimeoutStopSec=5s` in `app-flatpak-.scope.d/override.conf` di gnome-session, quindi su ogni sistema che lo installa) |
+| ordine alle 10:45 (giornale) | SIGTERM all'unità di Spola alle 10:45:00.961; Umbriel si chiude alle 10:45:01.159 (0,2 s dopo); unità ferma alle 10:45:01.615 |
+| GTK quando il compositore sparisce | chiude il processo all'istante: visto con Broadway ("Unable to read from broadway server: eof"); con Wayland GTK fa lo stesso (`_exit` nel suo codice, non provato qui) |
+| rclone quando chi legge il suo stderr muore | esce subito per SIGPIPE (codice -13) e lascia il lucchetto: è il guasto delle 10:45, riprodotto |
+| rclone e SIGTERM | stop con garbo come per SIGINT: con un trasferimento in corso aspetta 30 s, poi annulla e salva (32 s in tutto); un secondo segnale non lo accorcia |
+| stop con garbo con file scritti in locale (prova tra due cartelle locali, come uno scaricamento) | in una prova su cinque ha tolto i `.partial` dei trasferimenti ancora aperti e ha chiuso con "Bisync critical error ... Must run --resync": la cartella da riparare |
+| rclone lasciato vivo senza chi legge (registro su un descrittore ereditato) | chiude in 1 s ma con gli elenchi in `.lst-err`: ogni giro dopo dice "critical error" |
+| rclone ucciso di colpo (SIGPIPE, SIGKILL) | il giro dopo riprende con `--recover` e finisce bene |
+
+Quindi lo stop con garbo di rclone non serve alla fine della sessione: non ci sta nei 5 s e può lasciare la cartella da riparare. Lo stop netto invece si recupera sempre.
+
+**Rimedio.** `application._on_terminate` intercetta SIGTERM (`GLib.unix_signal_add`, solo Linux) e chiama `_quit(hurry=True)`: `engine.shutdown(done, hurry=True)` uccide subito rclone (`_kill_stuck`); il runner, visto finire il processo, toglie il lucchetto di bisync che porta il suo PID (`bisync_lock.remove_dead`, prima di lasciare il lucchetto della coppia, così nessun altro giro della coppia parte in mezzo) e scrive una nota nel registro; poi Spola esce, prima che il compositore si chiuda. Lo stesso vale quando rclone si chiude male da solo con Spola viva. `_quit` non si ferma più su un bus di sessione già chiuso: lo stop dei giri viene prima, gli avvisi a tray e finestra sono protetti, e ogni passo finale è a parte; i segnali D-Bus del tray (`tray._signal`) e del servizio per i gestori di file (`dbus_service._emit`) passano da un punto solo che ignora un bus chiuso. «Esci» dal menu resta lo stop con garbo di prima (fino a 95 s, poi secondo segnale e uccisione). La lettura del lucchetto sta in `app/bisync_lock.py` (scadenza, attesa massima, rimozione).
+
+**Verificato** con una prova vera in un'unità systemd con `TimeoutStopSec=5s`, Spola dai sorgenti con bus privato e Broadway come compositore, fuori dall'unità e chiuso 0,2 s dopo l'arresto, durante un caricamento lento: codice 0.3.51, unità ferma in 0,8 s, un lucchetto rimasto, al riavvio «A previous sync was interrupted: trying again in 3 min»; codice nuovo, unità ferma in 0,2 s, nessun lucchetto, al riavvio caricamento finito senza attese. Prove automatiche in `tests/test_interrupted_sync.py`, `tests/test_engine.py`, `tests/test_terminate.py`.
+
+**Resta aperto**: Windows non cambia (la chiusura della sessione lì passa da altri messaggi). Se il compositore si chiudesse prima del SIGTERM a Spola, GTK la chiuderebbe ancora di colpo: il lucchetto resterebbe e il giro dopo lo aspetterebbe (prima parte). Un giro lungo di un'altra cartella tiene comunque il turno: si sincronizza una cartella alla volta, e «Sincronizza ora» mette in testa alla coda, non interrompe il giro in corso.
+

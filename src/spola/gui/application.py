@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import os
+import signal
 import sys
 import time
 
@@ -177,6 +178,10 @@ class SpolaApp(Adw.Application):
             GLib.idle_add(self._on_attention, self.engine, "", "settings", settings_notice_text(notice))
         self.engine.app = self
         self._sleep_guard()
+        if not WINDOWS:
+            # the session ends (logout, restart): quit in time instead of dying
+            # at once, which broke rclone's pipe and left its lock behind
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, self._on_terminate)
         self.engine.connect("pair-changed", lambda *_: self._refresh_tray())
         self.engine.connect("pairs-changed", lambda *_: self._refresh_tray())
         self.engine.connect("pairs-changed", self.register_explorer)
@@ -800,34 +805,46 @@ class SpolaApp(Adw.Application):
 
     # -- quitting -------------------------------------------------------------------
 
-    def _quit(self) -> None:
+    def _on_terminate(self) -> bool:
+        """SIGTERM: systemd at the end of the session (or a session bus that
+        went away: GLib raises SIGTERM then). systemd SIGKILLs a Flatpak
+        app 5 s later, so the runs get seconds, not minutes (engine.shutdown
+        with hurry), before the compositor quits (0.2 s later on 06/12/2026):
+        GTK, losing it, ends the process on the spot."""
+        self._quit(hurry=True)
+        return True                         # a second one changes nothing (_quitting)
+
+    def _quit(self, hurry: bool = False) -> None:
         if self._quitting:
             return
         self._quitting = True
-        if self.window:
-            self.window.set_visible(False)
-        if self.tray:
-            self.tray.set_tooltip(APP_NAME, _("Stopping…"))
 
         def done():
-            if self.status_file is not None:
-                self.status_file.stop()
-            if self.tray:
-                self.tray.stop()
-            if self.sync_service:
-                self.sync_service.stop()
-            if self.sleep is not None:
-                self.sleep.stop()
-            if self.explorer_status:
-                self.explorer_status.stop()
+            # each step on its own: at the end of the session the bus or the
+            # display may be gone, and the process must end all the same
+            for step in (self.status_file and self.status_file.stop, self.tray and self.tray.stop,
+                         self.sync_service and self.sync_service.stop, self.sleep and self.sleep.stop,
+                         self.explorer_status and self.explorer_status.stop):
+                if step:
+                    try:
+                        step()
+                    except Exception as e:
+                        complain("quitting", e)
             self.release()
             self.quit()
             self._quit_done = True
 
-        if self.window:
-            self.window.save_state()
-
-        self.engine.shutdown(done)
+        # what the window and the tray show, and the window's size, but never
+        # in the way of the runs' stop (a closed bus raised here on 06/12/2026)
+        try:
+            if self.window:
+                self.window.set_visible(False)
+                self.window.save_state()
+            if self.tray:
+                self.tray.set_tooltip(APP_NAME, _("Stopping…"))
+        except Exception as e:
+            complain("quitting", e)
+        self.engine.shutdown(done, hurry)
 
 
 def main(argv=None) -> int:

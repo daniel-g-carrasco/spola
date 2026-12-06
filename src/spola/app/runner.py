@@ -26,7 +26,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from spola import WINDOWS
-from .log import complain
+from . import bisync_lock
+from .log import complain, note
 from .rclone import Event, Kind, Outcome, Result, parse_line, summarize
 
 if WINDOWS:
@@ -127,7 +128,8 @@ class BisyncRun:
 
     def kill(self) -> None:
         """The last resort, after two interrupts went unheard (rclone stuck
-        in a system call): the next run recovers (--recover)."""
+        in a system call), and the end of the session: the next run
+        recovers (--recover), and the lock is removed when it is over."""
         if self._proc and self._proc.poll() is None:
             self._proc.kill()
 
@@ -230,11 +232,22 @@ class BisyncRun:
         finally:
             if log is not None:
                 log.close()
+            self._remove_dead_lock()        # before our own lock goes: no run of the pair in between
             self._release_lock()
             self._done.set()
             if self.on_exit:
                 self.on_exit(self.outcome)
             self._tidy_logs()
+
+    def _remove_dead_lock(self) -> None:
+        """bisync's lock, left by this rclone if it ended abruptly (killed at
+        the end of the session, a crash): it is gone, so the lock is stale,
+        and the next run would fail on it for two minutes."""
+        if "--workdir" not in self.argv or self._proc is None or self._proc.poll() is None:
+            return
+        workdir = Path(self.argv[self.argv.index("--workdir") + 1])
+        if bisync_lock.remove_dead(workdir, self._proc.pid):
+            note(f"rclone ended (exit {self._proc.returncode}) before removing its lock: removed")
 
     def _tidy_logs(self) -> None:
         """After the outcome is out: the logs beyond KEEP_LOGS go, the ones

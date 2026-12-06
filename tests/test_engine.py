@@ -1150,7 +1150,11 @@ class EngineTest(unittest.TestCase):
         os.environ.pop("SPOLA_DEV_BWLIMIT")
         self.assertTrue(spin_until(lambda: self.logs("p1") >= before + 2 and self.engine.active is None, 120))
 
-    def test_a_lock_left_by_a_crash_is_said_and_tried_again(self):
+    def test_rclone_killed_leaves_no_lock_and_the_next_run_recovers(self):
+        # rclone killed under a live Spola (a crash, the end of the session):
+        # the lock it leaves is removed when Spola sees it end, and the next
+        # run picks up from there (--recover). A lock still renewed by a live
+        # rclone fails the run as before (test_interrupted_sync)
         self.align()
         self.assertTrue(spin_until(lambda: self.engine.active is None and not self.engine.queue, 30))
         os.environ["SPOLA_DEV_BWLIMIT"] = "20k"
@@ -1159,13 +1163,15 @@ class EngineTest(unittest.TestCase):
         self.engine.request_sync("p1", "manual")
         rt = self.engine.runtime["p1"]
         self.assertTrue(spin_until(lambda: rt.run is not None and rt.stats is not None, 20))
-        rt.run._proc.kill()                                   # as a crash or a power-off would
+        workdir = self.engine.paths.workdir("p1")
+        self.assertEqual(len(list(workdir.glob("*.lck"))), 1)          # bisync's, while it runs
+        rt.run._proc.kill()                                             # as a crash would
         self.assertTrue(spin_until(lambda: self.engine.active is None, 30))
+        self.assertEqual(list(workdir.glob("*.lck")), [])
         os.environ.pop("SPOLA_DEV_BWLIMIT")
         self.engine.request_sync("p1", "manual")
-        self.assertTrue(spin_until(lambda: self.status() is Status.ERROR and "interrupted" in rt.message, 30),
-                        rt.message)
-        self.assertTrue(rt.retry_source)
+        self.assertTrue(spin_until(lambda: "big.bin" in self.remote_files() and self.status() is Status.OK, 60),
+                        (self.status(), rt.message))
 
     def test_pausing_cancels_a_run_being_prepared(self):
         self.align()

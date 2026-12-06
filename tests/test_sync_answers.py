@@ -105,9 +105,12 @@ class StatusTest(unittest.TestCase):
         engine.confirmed_waiting = lambda pid: False
         engine.waits_behind = lambda pid: ""
         self.assertEqual(status_detail(engine, "p1", short=False), "")
-        engine.waits_behind = lambda pid: "albums"
+        engine.waits_behind = lambda pid: "albums"           # the folder it waits for, by its name
+        self.assertEqual(status_detail(engine, "p1", short=False), "It starts as soon as “albums” is done.")
+        self.assertEqual(status_detail(engine, "p1", short=True), "after “albums”")
+        engine.waits_behind = lambda pid: ""                 # confirmed, its turn comes next
+        engine.confirmed_waiting = lambda pid: True
         self.assertEqual(status_detail(engine, "p1", short=False), "It starts as soon as the sync in progress is done.")
-        self.assertEqual(status_detail(engine, "p1", short=True), "starts after the sync in progress")
 
 
 class SummaryTest(unittest.TestCase):

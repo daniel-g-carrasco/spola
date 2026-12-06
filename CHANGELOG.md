@@ -6,6 +6,16 @@ are still `0.x`, development releases, published as Flatpak updates from
 Spola's repository and, since 0.3.11, as Windows installers. The same notes,
 shorter, are in the app's metainfo, which software centres show.
 
+## [0.3.52] - 2026-12-06
+
+### Fixed
+- Logging out or restarting while a folder syncs no longer leaves the sync's lock behind. Spola used to die on the spot (and rclone with it) when the session ended, and the lock made the next start fail. Now, when the session ends, Spola stops rclone at once, removes its lock and quits; the next start picks up the interrupted sync. rclone's own graceful stop takes some 30 s with a transfer under way, where the system allows a few seconds, and an abrupt stop is what the sync's recovery is made for. The same happens when rclone itself crashes while Spola runs.
+- A sync that ended abruptly (Spola stopped with the session during an upload, a crash) no longer leaves its folder in error for hours. The lock it left behind expires on its own within two minutes: the next sync waits for it ("Picking up an interrupted sync…") and goes ahead. It used to fail on it ("A previous sync was interrupted: trying again in 3 min"), lose its turn to another folder, and stay in error, with the minutes never counting down, for as long as that other folder took: hours, for a large upload.
+- A folder whose retry, or whose Sync Now, waits for another folder to finish syncing says so, by that folder's name ("It starts as soon as “archive” is done"), instead of staying in error.
+
+### Changed
+- Sync Now puts the folder next in line, before the syncs Spola started by itself: one folder syncs at a time, and the one asked for no longer waits behind all the others.
+
 ## [0.3.51] - 2026-11-27
 
 ### Fixed
@@ -812,7 +822,9 @@ anything was published.
 - First development version: one or more folder pairs, two-way sync with
   previews and safety stops, tray icon.
 
-[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.50...main
+[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.52...main
+[0.3.52]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.52
+[0.3.51]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.51
 [0.3.50]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.50
 [0.3.49]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.49
 [0.3.48]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.48

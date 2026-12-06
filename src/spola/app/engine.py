@@ -39,7 +39,7 @@ from . import conflicts as conflicts_mod
 from spola import WINDOWS
 from spola.core import filetree
 from spola.data import listings
-from . import jobs, koofr_api, sharing
+from . import bisync_lock, jobs, koofr_api, sharing
 from . import trash as trash_mod
 from . import verify
 from . import versions as versions_mod
@@ -601,8 +601,17 @@ class Engine(GObject.Object):
             return self.windows_conditions.power_saver
         return self.power is not None and self.power.get_power_saver_enabled()
 
-    def shutdown(self, done: Callable[[], None]) -> None:
-        """Stop gracefully: no new runs, SIGINT to the running one, then done()."""
+    def shutdown(self, done: Callable[[], None], hurry: bool = False) -> None:
+        """Stop gracefully: no new runs, SIGINT to the running one, then done().
+        `hurry`: the session ends (SIGTERM). Then rclone is ended at once, and
+        the lock it leaves is removed (runner), so that the next start goes
+        on without waiting; bisync's --recover is made for a run cut short.
+        Its graceful stop does not fit: some 30 s with a transfer under way,
+        where systemd SIGKILLs a Flatpak app 5 s after the SIGTERM (gnome-
+        session's app-flatpak-.scope) and the compositor quits 0.2 s after it,
+        GTK ending the process with it (06/12/2026); and it removes the
+        partial files of the transfers still writing them, which may end the
+        run in a critical error that wants a repair (rclone 1.75.2)."""
         self._closing = True            # a run still being prepared will not start
         self._stop_trash_read(self.trash_read)
         self.trash_read.listeners.clear()
@@ -617,6 +626,9 @@ class Engine(GObject.Object):
             done()
             return
         self._shutdown_cb = done        # called when both lanes are free (a prepare ends too)
+        if hurry:
+            self._kill_stuck()
+            return
         for run in runs:
             run.stop()
         # bisync needs up to 30 s for transfers plus 60 s to save its state;
@@ -872,7 +884,8 @@ class Engine(GObject.Object):
         if self.blocked_reason():
             return Status.PAUSED
         if rt.status is Status.ERROR and (rt.retry_source or rt.last_failure):
-            return Status.ERROR
+            # tried again already, waiting for another folder's sync: not an error any more
+            return Status.PENDING if self.waits_behind(pair.id) else Status.ERROR
         if rt.debounce_source:
             return Status.PENDING
         if rt.conflicts:
@@ -918,13 +931,15 @@ class Engine(GObject.Object):
             return _("There is no folder to sync yet.")
         return whys[0] if len(whys) == 1 else _("No folder can sync now: each one says why on its page.")
 
+    def _queued(self, pair_id: str) -> bool:
+        """A real run of the pair waits in the queue."""
+        return any(t.pair_id == pair_id and not t.dry_run for t in self.queue)
+
     def waits_behind(self, pair_id: str) -> str:
         """The name of the folder whose sync is in progress while this pair's
         own run waits its turn behind it (one folder syncs at a time); ""
         when the pair is not waiting for another."""
-        if self.active is None or self.active.pair_id == pair_id:
-            return ""
-        if not any(t.pair_id == pair_id and not t.dry_run for t in self.queue):
+        if self.active is None or self.active.pair_id == pair_id or not self._queued(pair_id):
             return ""
         other = self.cfg.pair(self.active.pair_id)
         return other.name if other is not None else ""
@@ -1735,10 +1750,14 @@ class Engine(GObject.Object):
         running_same = (self.active is not None and self.active.pair_id == task.pair_id
                         and not self.active.dry_run and not task.dry_run and task.reason not in ("confirmed",))
         if duplicate:
-            if task.asked:      # the run on its way answers the user who asked
-                for queued in self.queue:
-                    if queued.pair_id == task.pair_id and queued.mode == task.mode and not queued.dry_run:
-                        queued.asked = True
+            if task.asked:      # the run on its way answers the user who asked, and is next in line
+                queued = next(t for t in self.queue if t.pair_id == task.pair_id and t.mode == task.mode
+                              and not t.dry_run)
+                queued.asked = True
+                if queued.reason != "confirmed":
+                    self.queue.remove(queued)
+                    self.queue.insert(self._next_in_line(), queued)
+                    self.emit("pair-changed", task.pair_id)
             return
         if running_same:
             # it will run again afterwards if the changes need it
@@ -1750,19 +1769,33 @@ class Engine(GObject.Object):
         if (not task.dry_run and rt is not None and rt.preview is not None and rt.preview.running
                 and rt.preview.mode is Mode.CHECK and rt.preview.reason == "after-align"):
             self.cancel_preview(task.pair_id)       # the automatic verification yields to a sync
-        if front and task.reason == "confirmed" and not task.dry_run:
-            # confirmations in the order the user gave them
-            at = max((i + 1 for i, t in enumerate(self.queue) if t.reason == "confirmed" and not t.dry_run),
-                     default=0)
-            self.queue.insert(at, task)
+        if not task.dry_run and (task.asked or (front and task.reason == "confirmed")):
+            # what the user asked for (Sync Now) or confirmed: next in line,
+            # in the order given, before the automatic runs
+            self.queue.insert(self._next_in_line(), task)
         elif front:
             self.queue.insert(0, task)
         else:
             self.queue.append(task)
-        if not task.dry_run and self.active is not None and task.pair_id in self.runtime:
-            # its turn comes after the sync in progress: the views say so (waits_behind)
-            self.emit("pair-changed", task.pair_id)
+        if not task.dry_run and rt is not None and self.waits_behind(task.pair_id):
+            # its turn comes after another folder's sync, which may take hours:
+            # the run in the queue is the retry, and the views say what it
+            # waits for (waits_behind) instead of an error counting down
+            if rt.retry_source:
+                GLib.source_remove(rt.retry_source)
+                rt.retry_source = 0
+            pair = self.cfg.pair(task.pair_id)
+            if rt.status is Status.ERROR and pair is not None:
+                self._set_status(pair, rt, Status.PENDING)
+            else:
+                self.emit("pair-changed", task.pair_id)
         GLib.idle_add(self._next)
+
+    def _next_in_line(self) -> int:
+        """Where a run the user asked for or confirmed goes in the queue:
+        after the ones asked for or confirmed before it."""
+        return max((i + 1 for i, t in enumerate(self.queue)
+                    if not t.dry_run and (t.asked or t.reason == "confirmed")), default=0)
 
     # -- running -----------------------------------------------------------------
 
@@ -1839,6 +1872,7 @@ class Engine(GObject.Object):
 
         def work():
             free = busy = changes = damaged = links = None
+            self._outwait_bisync_lock(pair, rt, task)
             try:
                 if override:
                     os.makedirs(override, exist_ok=True)
@@ -1905,6 +1939,29 @@ class Engine(GObject.Object):
             GLib.idle_add(self._start_prepared, task, *result, free, busy, changes, damaged, links)
 
         threading.Thread(target=work, name=f"prepare-{pair.id}", daemon=True).start()
+
+    def _outwait_bisync_lock(self, pair: Pair, rt: PairRuntime, task: Task) -> None:
+        """In the thread that prepares the run: the lock a run that ended
+        abruptly left (Spola stopped with the session, a crash) expires on
+        its own within two minutes (--max-lock). Waited for here, holding
+        the lane, so that the run goes ahead instead of failing on it and
+        losing its turn to a folder whose sync may take hours. A lock
+        renewed meanwhile is a live run (the command line, a stray rclone):
+        then bisync says so, and the run is tried again later as before."""
+        workdir = self.paths.workdir(pair.id)
+        expires = bisync_lock.expires(workdir)
+        if expires is None or expires - time.time() > bisync_lock.WAIT_MAX_S:
+            return
+
+        def say() -> bool:
+            if rt.task is task:
+                self._set_status(pair, rt, Status.SYNCING, _("Picking up an interrupted sync…"))
+            return False
+        if not task.dry_run:
+            GLib.idle_add(say)
+        while (time.time() < expires + 1 and not task.cancelled and not self._closing
+               and self._shutdown_cb is None):
+            time.sleep(0.25)
 
     def _start_prepared(self, task: Task, job, argv, error: str, free: int | None = None,
                         busy: list[str] | None = None, changes=None, damaged: str | None = None,
