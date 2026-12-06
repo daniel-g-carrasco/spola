@@ -15,6 +15,7 @@ import datetime
 import json
 import os
 import signal
+import sys
 import tempfile
 import time
 import unittest
@@ -150,6 +151,7 @@ class InterruptedSyncTest(unittest.TestCase):
         self.assertNotIn(Status.ERROR, [status for status, _message in seen])
         self.assertNotIn("Picking up an interrupted sync…", [message for _status, message in seen])
 
+    @unittest.skipIf(sys.platform == "win32", "SIGTERM at the end of the session is Linux's")
     def test_the_session_ending_during_an_upload_leaves_no_lock(self):
         # systemd signals every process of the app, rclone too: rclone starts
         # its graceful stop (30 s with a transfer), Spola ends it at once
@@ -164,6 +166,7 @@ class InterruptedSyncTest(unittest.TestCase):
         self.assertEqual(list(self.paths.workdir("p1").glob("*.lck")), [])
         self.restart_and_sync()
 
+    @unittest.skipIf(sys.platform == "win32", "SIGTERM at the end of the session is Linux's")
     def test_a_sigterm_to_spola_alone_ends_rclone_too(self):
         # "kill <Spola's pid>": nobody signalled rclone, and it is not left running
         self.start(self.FILTERS)
