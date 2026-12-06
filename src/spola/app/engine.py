@@ -19,12 +19,9 @@ Rules, from docs/progetto.md (5.3, 5.4, appendix P):
 
 from __future__ import annotations
 
-import enum
-import json
 import os
 import re
 import shutil
-import subprocess
 import threading
 import time
 from collections import deque
@@ -39,7 +36,7 @@ from . import conflicts as conflicts_mod
 from spola import WINDOWS
 from spola.core import filetree
 from spola.data import listings
-from . import bisync_lock, jobs, koofr_api, sharing
+from . import bisync_lock, jobs, koofr_api, plan_text, sharing
 from . import trash as trash_mod
 from . import verify
 from . import versions as versions_mod
@@ -51,13 +48,16 @@ from .config import Config, Pair
 from spola.i18n import _, count, ngettext
 from .log import complain
 from .storage import Paths
-from .rclone import (MODIFY_WINDOW_NS, Event, Kind, Mode, Outcome, Result, bisync_args, confirmed_max_changes,
+from .rclone import (Event, Kind, Mode, Outcome, Result, bisync_args, confirmed_max_changes,
                      plain_reason,
                      confirmed_max_delete, summarize as rclone_summarize, describe,
-                     find_rclone, fold_case_renames, koofr_env, no_window, relative_path)
-from spola.core.states import PathStates, ancestors_and_self
+                     find_rclone, fold_case_renames, koofr_env, relative_path)
+from spola.core.states import PathStates
 from .runner import BisyncRun, PairBusy
 from .watcher import TreeWatcher
+from .pair_status import Status
+from .trash_service import TrashRead, TrashService
+from .conflict_service import ConflictService
 
 DEBOUNCE_S = 10
 MAX_WAIT_S = 120
@@ -71,9 +71,6 @@ BUSY_DELAYS_MIN = (5, 15, 30, 60)
 GENTLE_HOURS = 2        # how long the runs stay slow after a refusal; each new refusal starts the count again
 RESUME_GAP_S = 90       # wall clock ahead of the monotonic clock: the machine slept
 ACTIVITY_INTERVAL_S = 60
-TRASH_TTL_S = 5 * 60            # Koofr's trash read once serves this long (it is read whole: 87 pages took 78 s)
-TRASH_TRIES = 3                 # a page that times out is asked again, this many times in all
-TRASH_RETRY_S = 2
 PREVIEW_TTL_S = 30 * 60         # a ready preview opens at once for this long (with its age shown)
 PREVIEW_AHEAD_DELAY_S = 60      # quiet time before preparing the preview of a pair that waits for the user
 EVENT_SLICE_S = 0.008           # the main loop handles rclone's lines in slices this long, then draws
@@ -95,20 +92,6 @@ def slept(wall_elapsed: float, monotonic_elapsed: float) -> bool:
     clock does not: a gap between the two means we just woke up. Works in the
     sandbox and under any desktop, unlike logind's PrepareForSleep."""
     return wall_elapsed - monotonic_elapsed > RESUME_GAP_S
-
-
-class Status(enum.IntEnum):
-    """Most serious first: the overall status is the minimum over pairs."""
-    NEEDS_REPAIR = 0
-    NEEDS_CONFIRMATION = 1
-    ERROR = 2
-    CONFLICTS = 3
-    SKIPPED = 4          # synced, but some files are left out (names Koofr refuses)
-    SYNCING = 5
-    PENDING = 6
-    NEEDS_SETUP = 7
-    PAUSED = 8
-    OK = 9
 
 
 def space_of(rclone: str, paths: Paths, creds: Credentials | None,
@@ -199,23 +182,6 @@ class Preview:
 
 
 @dataclass
-class TrashRead:
-    """Koofr's trash as last read, shared by every dialog: Koofr cannot
-    give the trash of one folder, only the whole account's, page by page."""
-    entries: list = field(default_factory=list)
-    read_at: float = 0.0            # time.time() of the last complete reading
-    loading: bool = False
-    error: str = ""
-    generation: int = 0             # a reading superseded (signed out, stopped) is ignored
-    listeners: list = field(default_factory=list)   # listener(entries, done, error)
-    cursor: str | None = None       # first page not yet delivered to the main loop
-    resumable: bool = False
-    paused_at: float = 0.0          # when a stopped or failed reading became resumable
-    invalidated: bool = False
-    cancelled: threading.Event = field(default_factory=threading.Event)
-
-
-@dataclass
 class Task:
     pair_id: str
     mode: Mode = Mode.SYNC
@@ -255,17 +221,6 @@ def safety_message(outcome: Outcome) -> str:
     if outcome.safety == "all-changed":
         return _("Every file of one side changed at once")
     return outcome.message
-
-
-def gone_message(gone: str) -> str:
-    """What a side with nothing left means (PairRuntime.gone)."""
-    return {
-        "koofr-gone": _("The folder is no longer on Koofr: deleted or moved there. The files here are untouched."),
-        "koofr-empty": _("The folder on Koofr is empty: everything in it was deleted there. "
-                         "The files here are untouched."),
-        "here-empty": _("The folder on this computer is empty: everything in it was deleted or moved. "
-                        "The files on Koofr are untouched."),
-    }[gone]
 
 
 @dataclass
@@ -317,7 +272,7 @@ class PairRuntime:
     watcher_filters: tuple = ()             # the filter file as it was when the monitor chose its folders
 
 
-class Engine(GObject.Object):
+class Engine(TrashService, ConflictService, GObject.Object):
     __gsignals__ = {
         "pair-changed": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "pairs-changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
@@ -458,134 +413,6 @@ class Engine(GObject.Object):
                 continue
             self.request_sync(pair.id, "startup")
         return False
-
-    def prune_now(self) -> None:
-        """The backups past their retention removed, with rclone's leftover
-        fragments, in a thread (an rmtree of gigabytes): a minute after the
-        start, once a day, and at once when the retention is shortened."""
-        threading.Thread(target=self._prune_backups, name="prune-backups", daemon=True).start()
-
-    # -- previous versions (the copies kept here) ---------------------------------
-
-    def refresh_versions(self, pair_id: str, then: Callable[[], None] | None = None) -> None:
-        """Read the pair's kept copies again, in a thread (a stat walk of
-        its backups); `versions-changed` when they are in."""
-        pair = self.cfg.pair(pair_id)
-        if pair is None:
-            return
-        paths = self.paths
-
-        def work():
-            try:
-                found = versions_mod.scan(paths, pair)
-            except Exception as e:      # said; the old index stays
-                complain(f"reading the kept copies of {pair.name}", e)
-                return
-            GLib.idle_add(done, found)
-
-        def done(found) -> bool:
-            if self.cfg.pair(pair_id) is pair:
-                self.versions[pair_id] = versions_mod.Index(pair, found)
-                self.emit("versions-changed", pair_id)
-            if then is not None:
-                then()
-            return False
-        threading.Thread(target=work, name=f"versions-{pair_id}", daemon=True).start()
-
-    def versions_index(self, pair_id: str) -> versions_mod.Index:
-        """The pair's kept copies as last read (empty before the first
-        reading, or for a pair that is gone)."""
-        pair = self.cfg.pair(pair_id) or Pair("", "", "")
-        return self.versions.get(pair_id) or versions_mod.Index(pair)
-
-    def restore_version(self, pair_id: str, version_id: str, mode: str,
-                        done: Callable[[str, str], None]) -> None:
-        """Put a kept copy back ("copy": next to the file under a readable
-        name; "replace": in its place, the file there now kept aside first),
-        in a thread: a copy of gigabytes would stop the window. `done(rel,
-        error)` on the main loop: the relative path written, or why not.
-        The next sync uploads it: asked for at once. Refused while a run of
-        the pair is in progress, as resolving a conflict is: rclone may have
-        the file open (on Windows it cannot then be moved aside), and the
-        run's listing would not know what the restore wrote; and no run of
-        the pair starts while it copies."""
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-
-        def refuse(error: str) -> None:
-            GLib.idle_add(lambda: done("", error) and False)
-        if pair is None or rt is None:
-            return refuse(_("This folder is no longer synced."))
-        if (rt.task is not None and not rt.task.dry_run) or rt.restoring or rt.copying_back:
-            return refuse(_("Wait for the current sync to finish."))
-        version = self.versions_index(pair_id).by_id(version_id)
-        if version is None:
-            return refuse("no such version")
-        rt.copying_back = True
-        language = self.cfg.conflict_language
-
-        def work() -> None:
-            try:
-                rel, error = versions_mod.restore(self.paths, pair, version, mode, language), ""
-            except (OSError, ValueError) as e:
-                rel, error = "", str(e)
-            GLib.idle_add(lambda: finished(rel, error) and False)
-
-        def finished(rel: str, error: str) -> None:
-            rt.copying_back = False
-            if not error and self.cfg.pair(pair_id) is not None:
-                self.refresh_versions(pair_id)
-                self.invalidate_preview(pair_id)
-                self.request_sync(pair_id, "restored")
-            done(rel, error)
-            GLib.idle_add(self._next)       # what waited for the copy
-        threading.Thread(target=work, name=f"restore-version-{pair_id}", daemon=True).start()
-
-    def _keep_discarded(self, pair: Pair, original: str) -> Callable[[str], None]:
-        """Where the copy not kept of a resolved conflict goes: among the
-        folder's kept copies, under the file's own name, reason "conflict"."""
-        if self.trash is not None:
-            return self.trash
-
-        def keep(path: str) -> None:
-            versions_mod.keep_aside(self.paths, pair, original, "conflict", source=path)
-        return keep
-
-    def _record_run(self, pair: Pair, run: str, deleted: list[str], realigned: bool) -> None:
-        """After a real run: the manifest of what it kept (in a thread), then
-        the index again."""
-        paths = self.paths
-
-        def work():
-            try:
-                versions_mod.record_run(paths, pair, run, deleted, realigned)
-            except Exception as e:
-                complain(f"writing the manifest of {pair.name}", e)
-            GLib.idle_add(lambda: self.refresh_versions(pair.id) and False)
-        threading.Thread(target=work, name=f"manifest-{pair.id}", daemon=True).start()
-
-    def _prune_backups(self) -> bool:
-        # also those of pairs removed since: kept as long as any other backup,
-        # then gone with their folder
-        ids = {p.id for p in self.cfg.pairs}
-        try:
-            ids |= {d.name for d in (self.paths.data / "backup").iterdir() if d.is_dir()}
-        except OSError:
-            pass
-        for pair_id in ids:
-            try:
-                if jobs.prune_backups(self.paths, pair_id, self.cfg.backup_days) and self.cfg.pair(pair_id):
-                    GLib.idle_add(lambda pid=pair_id: self.refresh_versions(pid) and False)
-                if self.cfg.pair(pair_id) is None:
-                    self.paths.backup_dir(pair_id).rmdir()      # only once empty
-            except (OSError, ValueError):
-                pass
-        # rclone's fragments of downloads cut short (a crash, a kill), a day old
-        for pair in list(self.cfg.pairs):
-            try:
-                jobs.remove_stale_partials(pair, jobs.excluded_for(self.paths, pair))
-            except Exception as e:      # said; tried again tomorrow
-                complain(f"removing rclone's leftovers in {pair.name}", e)
-        return True
 
     def network_available(self) -> bool:
         """Windows: as the system says (winconditions.py: GLib's monitor
@@ -1156,7 +983,7 @@ class Engine(GObject.Object):
             # the review the user asked for, its dialog closed while it ran: say it is ready
             plan = outcome.plan
             self.emit("attention", pair_id, "preview-ready",
-                      describe(plan) if not plan.empty else _("Nothing to do: the two folders already match."))
+                      describe(plan) if not plan.empty else plan_text.nothing_to_do())
         self.emit("pair-changed", pair_id)
 
     def _want_preview_ahead(self, pair: Pair, rt: PairRuntime) -> None:
@@ -1236,335 +1063,6 @@ class Engine(GObject.Object):
             self._set_status(pair, rt, Status.PENDING)
         return True
 
-    # -- Koofr's trash ---------------------------------------------------------------------
-
-    def trash_entries(self, listener: Callable[[list, bool, str], None]) -> Callable[[], None]:
-        """Koofr's trash (trash.Entry, newest first), for `listener(entries,
-        done, error)` on the main loop: at once with a reading less than
-        TRASH_TTL_S old, else page by page as it is read (done=False) and
-        once more at the end. A page that times out is asked again. Returns
-        a function that stops the calls (a dialog closed). The last listener
-        leaving stops further requests; retry resumes at the unread page."""
-        state = self.trash_read
-        active = True
-
-        def deliver(entries, done, error):
-            nonlocal active
-            if not active:
-                return False
-            if done:
-                active = False
-                if deliver in state.listeners:
-                    state.listeners.remove(deliver)
-            listener(entries, done, error)
-            return False
-
-        def stop():
-            nonlocal active
-            active = False
-            if deliver in state.listeners:
-                state.listeners.remove(deliver)
-            if state.loading and not state.listeners:
-                self._stop_trash_read(state)
-
-        if self.creds is None:
-            GLib.idle_add(deliver, [], True, _("Sign in to Koofr first."))
-            return stop
-        state.listeners.append(deliver)
-        fresh = not state.loading and not state.error and time.time() - state.read_at < TRASH_TTL_S
-        if fresh:
-            def cached():
-                if not active or self.trash_read is not state:
-                    return False
-                if state.read_at:
-                    deliver(list(state.entries), True, "")
-                elif not state.loading:
-                    self._read_trash()       # invalidated before the cached callback ran
-                else:
-                    deliver(list(state.entries), False, "")
-                return False
-            GLib.idle_add(cached)
-        elif state.loading:
-            GLib.idle_add(lambda: deliver(list(state.entries), False, "")
-                          if deliver in state.listeners else False)
-        else:
-            self._read_trash()
-        return stop
-
-    @staticmethod
-    def _stop_trash_read(state: TrashRead) -> None:
-        state.cancelled.set()
-        state.generation += 1
-        state.loading = False
-        state.paused_at = time.time()
-
-    def invalidate_trash(self) -> None:
-        """The trash changed (a restore, a sync that deleted on Koofr): the
-        next look reads it again."""
-        self.trash_read.read_at = 0.0
-        self.trash_read.resumable = False
-        self.trash_read.invalidated = True
-
-    def _read_trash(self) -> None:
-        state = self.trash_read
-        state.generation += 1
-        generation = state.generation
-        if state.resumable and time.time() - state.paused_at > TRASH_TTL_S:
-            state.resumable = False      # too old to continue: the newest deletions would be missed
-        if not state.resumable:
-            state.entries, state.cursor = [], None
-        state.loading, state.error, state.read_at = True, "", 0.0
-        state.resumable, state.invalidated = True, False
-        cancelled = state.cancelled = threading.Event()
-        api = self.koofr_trash(self.creds)
-
-        def tell(entries, done, error):
-            for listener in list(state.listeners):
-                try:
-                    listener(entries, done, error)
-                except Exception as e:      # one dialog's trouble must not stop the others
-                    complain("showing Koofr's trash", e)
-
-        def page(found: list, cursor: str | None) -> bool:
-            if state.generation == generation:
-                state.entries.extend(found)
-                state.cursor = cursor
-                if not cursor:
-                    return finished("")    # last page and completion are one main-loop update
-                tell(list(state.entries), False, "")
-            return False
-
-        def retrying() -> bool:
-            if state.generation == generation:
-                tell(list(state.entries), False, _("Koofr is taking longer to respond. Retrying…"))
-            return False
-
-        def finished(error: str) -> bool:
-            if state.generation != generation:
-                return False
-            if state.invalidated:
-                error = _("The trash changed during the search. Search again to refresh the results.")
-            state.loading, state.error = False, error
-            state.resumable = bool(error) and not state.invalidated
-            state.paused_at = time.time()
-            if not error:
-                state.read_at = time.time()
-            tell(list(state.entries), True, error)
-            return False
-
-        def initial() -> bool:
-            if state.generation == generation and state.loading:
-                tell(list(state.entries), False, "")
-            return False
-
-        GLib.idle_add(initial)       # kept pages are visible even while the next request waits
-
-        def work():
-            cursor = state.cursor
-            try:
-                for _page in range(trash_mod.MAX_PAGES):
-                    for attempt in range(TRASH_TRIES):
-                        if cancelled.is_set():
-                            return
-                        try:
-                            entries, cursor_next = api.page(cursor)
-                            break
-                        except Exception:
-                            if cancelled.is_set():
-                                return
-                            if attempt == TRASH_TRIES - 1:
-                                raise
-                            GLib.idle_add(retrying)
-                            if cancelled.wait(TRASH_RETRY_S):
-                                return
-                    if cancelled.is_set():
-                        return
-                    if not entries or cursor_next == cursor:
-                        cursor_next = None       # the end of the list, however Koofr says it (an empty page, a cursor that does not move)
-                    GLib.idle_add(page, entries, cursor_next)
-                    if not cursor_next:
-                        return              # the last page delivers completion atomically
-                    cursor = cursor_next
-                else:
-                    raise ValueError(_("The trash is large. Continue searching to read the remaining files."))
-            except Exception as e:          # shown to the user, with what was read so far
-                error = str(e)
-            GLib.idle_add(finished, error)
-        threading.Thread(target=work, name="koofr-trash", daemon=True).start()
-
-    def restore_from_trash(self, pair_id: str, entries: list, progress: Callable[[int, int], None],
-                           done: Callable[[trash_mod.Result | None, int, str], None]) -> bool:
-        """Bring back from Koofr's trash the chosen files of this folder, with
-        no run of the folder meanwhile. Then: the folders that were in the
-        last listing and are empty are made again on Koofr (the trash does not
-        hold folders), and, since Koofr gives every restored file today's
-        date and sets a date only on upload, the files identical to this
-        computer's (same size, unchanged here) get Koofr's new date in both
-        of bisync's listings: the next run sees them changed here and uploads
-        them again with their own date, and both listings agree at the end
-        (bisync checks it). `done(result, reuploads, error)`. False when the
-        folder is busy."""
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is None or rt is None or self.creds is None or not entries:
-            return False
-        if ((rt.task is not None and not rt.task.dry_run) or rt.restoring
-                or any(t.pair_id == pair_id and not t.dry_run for t in self.queue)):
-            return False
-        self.cancel_preview(pair_id)        # a preview or verification under way changes nothing: it yields
-        rt.restoring = True
-        rt.preview = None
-        self._set_status(pair, rt, Status.SYNCING, _("Restoring from Koofr's trash…"))
-        api, creds, paths, rclone = self.koofr_trash(self.creds), self.creds, self.paths, self.rclone
-        koofr_root = jobs.remote_root(pair, self.dev_remote)
-        root = pair.remote.rstrip("/")
-        cancelled = threading.Event()
-        rt.restore_cancel = cancelled
-
-        def tell(n, total):
-            GLib.idle_add(lambda: progress(n, total) and False)
-            message = _("Restoring from Koofr's trash: {n} of {total}").format(n=count(n), total=count(total))
-            GLib.idle_add(lambda: self._restore_message(pair_id, message) and False)
-
-        def work():
-            reuploads, error = 0, ""
-            try:
-                result = trash_mod.restore(api, entries, tell, cancelled.is_set)
-                if not result.cancelled and pair.initialized:
-                    reuploads = self._after_restore(pair, root, entries, rclone, creds, paths, koofr_root)
-            except Exception as e:      # shown to the user
-                result, error = None, str(e)
-            GLib.idle_add(lambda: self._restore_done(pair_id, result, reuploads, error, done) and False)
-        threading.Thread(target=work, name=f"restore-{pair_id}", daemon=True).start()
-        return True
-
-    def cancel_restore(self, pair_id: str) -> None:
-        rt = self.runtime.get(pair_id)
-        cancel = rt.restore_cancel if rt else None
-        if cancel is not None:
-            cancel.set()
-
-    def _restore_message(self, pair_id: str, message: str) -> None:
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is not None and rt is not None and rt.restoring:
-            self._set_status(pair, rt, Status.SYNCING, message)
-
-    def _after_restore(self, pair: Pair, root: str, entries: list, rclone: str, creds: Credentials,
-                       paths: Paths, remote: str) -> int:
-        """(In the restore's thread.) Empty folders made again, dates set for
-        the upload that puts them back: how many files will go up again."""
-        workdir = paths.workdir(pair.id)
-        lst1, lst2 = listings.find(workdir, 1), listings.find(workdir, 2)
-        if lst1 is None or lst2 is None:
-            return 0
-        before = {e.path: e for e in listings.load(workdir, 2) or []}
-        here = {e.path: e for e in listings.load(workdir, 1) or []}
-        env = koofr_env(creds.user, creds.obscured)
-        listed = subprocess.run([rclone, "lsjson", "-R", "--hash", remote, "--config", str(paths.rclone_config),
-                                 "--checkers", "16"], env=env, capture_output=True, text=True, timeout=3600,
-                                **no_window())
-        if listed.returncode != 0:
-            raise OSError(_("Koofr could not be listed after the restore: {error}").format(
-                error=(listed.stderr.strip().splitlines() or ["?"])[-1]))
-        now = {f["Path"]: f for f in json.loads(listed.stdout or "[]")}
-        # the folders of the last listing that are not on Koofr any more, empty there
-        for rel, entry in before.items():
-            if entry.is_dir and rel not in now and os.path.isdir(os.path.join(pair.local, rel)):
-                subprocess.run([rclone, "mkdir", f"{remote.rstrip('/')}/{rel}", "--config", str(paths.rclone_config)],
-                               env=env, capture_output=True, timeout=120, **no_window())
-        times = {}
-        for e in entries:
-            rel = e.path[len(root) + 1:] if root else e.path.lstrip("/")
-            was, mine, there = before.get(rel), here.get(rel), now.get(rel)
-            if was is None or mine is None or there is None or was.is_dir or there.get("IsDir"):
-                continue
-            # the same file still, by size, by the date this computer's listing
-            # has for it (within Koofr's millisecond) and by Koofr's own md5 of
-            # the restored copy: otherwise bisync settles it, with its backups
-            local = os.path.join(pair.local, rel)
-            try:
-                st = os.stat(local)
-            except OSError:
-                continue
-            known = listings.modtime_ns(mine.modtime)
-            md5 = (there.get("Hashes") or {}).get("md5", "")
-            # the content, where the listing knows a hash: Koofr's listings do,
-            # a local "Koofr" of the tests does not ("-")
-            same_content = was.hash == "-" or (bool(md5) and was.hash == f"md5:{md5}")
-            if (st.st_size == mine.size == was.size == there.get("Size") and same_content
-                    and known is not None and abs(st.st_mtime_ns - known) <= MODIFY_WINDOW_NS):
-                times[rel] = listings.bisync_time(there["ModTime"])
-        if times:
-            listings.retime(lst2, times)
-            listings.retime(lst1, times)
-        return len(times)
-
-    def _restore_done(self, pair_id: str, result, reuploads: int, error: str, done) -> None:
-        self.invalidate_trash()             # what came back left the trash
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if rt is not None:
-            rt.restoring = False
-            rt.restore_cancel = None
-        if pair is not None and rt is not None:
-            if rt.gone and not error and result is not None and result.restored:
-                rt.gone, rt.status = "", Status.PENDING     # the folder is back on Koofr: sync again
-            self._set_status(pair, rt, self._idle_status(pair, rt))
-            self.invalidate_preview(pair_id)
-            if not error:
-                self.request_sync(pair_id, "manual")        # the uploads that put the dates back
-        done(result, reuploads, error)
-        GLib.idle_add(self._next)
-
-    # -- a side with nothing left --------------------------------------------------------
-
-    def _side_gone(self, pair: Pair, rt: PairRuntime, outcome: Outcome) -> None:
-        """bisync stopped because one side has nothing at all: it will not
-        empty the other one, and a repair could not help. Here: say which
-        side. On Koofr: whether the folder is still there, asked in a thread."""
-        if outcome.empty_side == "Path1":
-            self._set_gone(pair.id, "here-empty")
-            return
-        self._set_gone(pair.id, "koofr-empty")          # until Koofr answers
-        rclone, creds, paths = self.rclone, self.creds, self.paths
-        koofr_root = jobs.remote_root(pair, self.dev_remote)
-        if rclone is None or creds is None:
-            return
-
-        def work():
-            exists = jobs.koofr_folder_exists(rclone, koofr_env(creds.user, creds.obscured), paths, pair, koofr_root)
-            if exists is False:
-                GLib.idle_add(lambda: self._set_gone(pair.id, "koofr-gone", tell=False) and False)
-        threading.Thread(target=work, name=f"gone-{pair.id}", daemon=True).start()
-
-    def _set_gone(self, pair_id: str, gone: str, tell: bool = True) -> None:
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is None or rt is None or rt.run is not None:
-            return
-        rt.gone = gone
-        message = gone_message(gone)
-        self._set_status(pair, rt, Status.NEEDS_REPAIR, message)
-        if tell:
-            self.emit("attention", pair.id, "gone", message)
-
-    def make_koofr_folder(self, pair_id: str, done: Callable[[str], None]) -> None:
-        """The folder gone from Koofr made again there, empty, so that this
-        computer's files can go up with a repair (its preview first)."""
-        pair = self.cfg.pair(pair_id)
-        if pair is None or self.rclone is None or self.creds is None:
-            GLib.idle_add(lambda: done(_("Sign in to Koofr first.")) and False)
-            return
-        rclone, creds, paths = self.rclone, self.creds, self.paths
-        koofr_root = jobs.remote_root(pair, self.dev_remote)
-
-        def work():
-            error = jobs.make_koofr_folder(rclone, koofr_env(creds.user, creds.obscured), paths, pair, koofr_root)
-
-            def finished():
-                if not error:
-                    self._set_gone(pair_id, "koofr-empty", tell=False)
-                done(error)
-            GLib.idle_add(lambda: finished() and False)
-        threading.Thread(target=work, name=f"mkdir-{pair_id}", daemon=True).start()
-
     def confirmed_waiting(self, pair_id: str) -> bool:
         """A run the user confirmed, queued behind the sync in progress."""
         return any(t.pair_id == pair_id and t.reason == "confirmed" and not t.dry_run for t in self.queue)
@@ -1601,139 +1099,6 @@ class Engine(GObject.Object):
     def conditions_changed(self) -> None:
         """Preferences about metered networks or power saving changed."""
         self._on_conditions()
-
-    def conflicts(self, pair_id: str) -> list[conflicts_mod.Conflict]:
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is None or rt is None:
-            return []
-        return conflicts_mod.group(rt.conflicts, pair.local)
-
-    def resolve_conflict(self, pair_id: str, conflict: conflicts_mod.Conflict, choice: str) -> None:
-        """Local file operations only; the next run carries them to Koofr.
-        Refused while a run of the pair is in progress."""
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is None or rt is None:
-            return
-        self._check_not_syncing(rt)
-        conflicts_mod.resolve(pair.local, conflict, choice, trash=self._keep_discarded(pair, conflict.original),
-                              pair=pair)
-        self._forget_conflicts(pair, rt, {c.path for c in conflict.copies})
-        self.refresh_versions(pair.id)
-        self.request_sync(pair_id, "conflict-resolved")
-
-    def resolve_conflicts(self, pair_id: str, decisions: list[conflicts_mod.Decision]) -> tuple[int, list[str]]:
-        """Many at once (Resolve All): the decided ones, then one sync for
-        them all. Returns how many were resolved, and why the others were not."""
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is None or rt is None:
-            return 0, []
-        self._check_not_syncing(rt)
-        done, errors = self._resolve_decided(pair, rt, decisions)
-        if done:
-            self.request_sync(pair_id, "conflict-resolved")
-        return done, errors
-
-    def conflict_rule(self, pair: Pair) -> str:
-        """The folder's own rule for new conflicts, or the general one."""
-        rule = pair.conflict_rule or self.cfg.conflict_rule
-        return rule if rule in conflicts_mod.RULES else conflicts_mod.ASK
-
-    def rename_refused(self, pair_id: str, renames: list[tuple[str, str]]) -> tuple[int, list[str]]:
-        """Give the files Koofr refuses a name it accepts (local renames, as
-        planned by preflight.rename_plan): the next run syncs them. Returns how
-        many were renamed, and why the others were not."""
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is None or rt is None:
-            return 0, []
-        self._check_not_syncing(rt)
-        from .preflight import check_write_target
-        done: set[str] = set()
-        errors: list[str] = []
-        for old, new in renames:
-            src, dst = os.path.join(pair.local, old), os.path.join(pair.local, new)
-            # the folder, or one on the way, replaced since the list was made
-            # (a link, another drive): nothing renamed outside the pair
-            problems = check_write_target(pair, old) or check_write_target(pair, new)
-            if problems:
-                errors.append(problems[0].message)
-            elif not os.path.lexists(src):
-                errors.append(_("“{name}” is no longer there.").format(name=old))
-            elif os.path.lexists(dst):
-                errors.append(_("A file named “{name}” exists now: rename it first.").format(name=new))
-            else:
-                try:
-                    os.rename(src, dst)
-                    done.add(old)
-                except OSError as e:
-                    errors.append(f"{old}: {e.strerror or e}")
-        if done:
-            self.invalidate_preview(pair_id)
-            rt.refused = [r for r in rt.refused if r.path not in done]
-            rt.pending_refused = [r for r in rt.pending_refused if r.path not in done]
-            rt.states.refused = {r.path for r in rt.refused}
-            self.emit("root-changed", pair_id)
-            if rt.run is None:
-                self._set_status(pair, rt, self._idle_status(pair, rt))
-            if pair.initialized:
-                self.request_sync(pair_id, "renamed")
-        return len(done), errors
-
-    def _check_not_syncing(self, rt: PairRuntime) -> None:
-        if rt.run is not None and not (rt.task and rt.task.dry_run):
-            raise conflicts_mod.ResolveError(_("Wait for the current sync to finish."))
-
-    def _resolve_decided(self, pair: Pair, rt: PairRuntime,
-                         decisions: list[conflicts_mod.Decision]) -> tuple[int, list[str]]:
-        done, errors, gone = 0, [], set()
-        for decision in decisions:
-            if decision.choice is None:
-                continue
-            try:
-                conflicts_mod.resolve(pair.local, decision.conflict, decision.choice,
-                                      trash=self._keep_discarded(pair, decision.conflict.original), pair=pair)
-            except (conflicts_mod.ResolveError, OSError) as e:
-                errors.append(f"{decision.conflict.original}: {e}")
-                continue
-            done += 1
-            gone |= {c.path for c in decision.conflict.copies}
-        if gone:
-            self._forget_conflicts(pair, rt, gone)
-            self.refresh_versions(pair.id)
-        return done, errors
-
-    def _forget_conflicts(self, pair: Pair, rt: PairRuntime, gone: set[str]) -> None:
-        self.invalidate_preview(pair.id)
-        rt.conflicts = [p for p in rt.conflicts if p not in gone]
-        rt.states.conflicts = set(rt.conflicts)
-        self.emit("root-changed", pair.id)
-        if rt.run is None:
-            self._set_status(pair, rt, self._idle_status(pair, rt))
-
-    def _new_conflicts(self, pair: Pair, rt: PairRuntime, originals: list[str]) -> None:
-        """Conflicts a run just found: the folder's rule, if any, resolves
-        what it can (the latest conflict of each file only), the user hears
-        about what is left."""
-        new, done = set(originals), 0
-        rule = self.conflict_rule(pair)
-        if rule != conflicts_mod.ASK:
-            latest = {c.original: c for c in self.conflicts(pair.id) if c.original in new}
-            done, _errors = self._resolve_decided(pair, rt, [conflicts_mod.decide(c, rule) for c in latest.values()])
-            if done:
-                self.emit("attention", pair.id, "resolved",
-                          ngettext("{n} conflict resolved: both versions are kept, renamed.",
-                                   "{n} conflicts resolved: both versions are kept, renamed.", done).format(n=done)
-                          if rule == conflicts_mod.BOTH else
-                          ngettext("{n} conflict resolved by the folder's rule: the version not kept is among the "
-                                   "folder's kept copies.",
-                                   "{n} conflicts resolved by the folder's rule: the versions not kept are among the "
-                                   "folder's kept copies.", done).format(n=done))
-                self.request_sync(pair.id, "conflict-resolved")
-        left = len(new) - done
-        if left > 0:
-            self.emit("attention", pair.id, "conflicts",
-                      ngettext("{n} file was changed both here and on Koofr: both versions are kept.",
-                               "{n} files were changed both here and on Koofr: both versions are kept.",
-                               left).format(n=left))
 
     def _enqueue(self, task: Task, front: bool = False) -> None:
         # a run already queued does the same (a confirmed one, without the
@@ -2468,43 +1833,6 @@ class Engine(GObject.Object):
         self._start_watcher(pair, rt)
         self._drop_refused(pair, rt, lambda r: rt.states.excluded(r.path + ("/" if r.is_dir else "")))
         self.emit("root-changed", pair.id)
-
-    def _drop_refused(self, pair: Pair, rt: PairRuntime, gone) -> int:
-        """Take out of the list of the names Koofr refuses the ones `gone`
-        says are no longer a matter (not there any more, left out by the
-        filters): the list follows the disk, not the last run. Returns how
-        many left it."""
-        dropped = {r.path for r in rt.refused if gone(r)}
-        if not dropped:
-            return 0
-        rt.refused = [r for r in rt.refused if r.path not in dropped]
-        rt.pending_refused = [r for r in rt.pending_refused if r.path not in dropped]
-        rt.states.refused = {r.path for r in rt.refused}
-        changed = set()
-        for path in dropped:
-            changed.update(ancestors_and_self(path))
-        self.emit("paths-changed", pair.id, sorted(changed))
-        if rt.run is None and rt.status is Status.SKIPPED:
-            self._set_status(pair, rt, self._idle_status(pair, rt))
-        else:
-            self.emit("pair-changed", pair.id)
-        return len(dropped)
-
-    def recheck_refused(self, pair_id: str) -> int:
-        """The names Koofr refuses, held against the disk (when the user
-        looks at them): a file renamed or deleted while nobody watched, or
-        in a folder now left out, leaves the list at once, and a run follows
-        to sync what took its place. Returns how many left the list."""
-        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
-        if pair is None or rt is None or not rt.refused:
-            return 0
-        dropped = self._drop_refused(pair, rt, lambda r: (
-            not os.path.lexists(os.path.join(pair.local, r.path))
-            or rt.states.excluded(r.path + ("/" if r.is_dir else ""))))
-        if dropped and pair.initialized:
-            self.invalidate_preview(pair_id)
-            self.request_sync(pair_id, "recheck")
-        return dropped
 
     def _on_local_change(self, pair_id: str, rel: str) -> None:
         pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)

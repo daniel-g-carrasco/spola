@@ -26,7 +26,7 @@ if Gdk.Display.get_default() is None:
 from spola.app.account import Credentials  # noqa: E402
 from spola.app.config import Config, Pair  # noqa: E402
 from spola.app.engine import Engine  # noqa: E402
-from spola.app import engine as engine_mod  # noqa: E402
+from spola.app import trash_service  # noqa: E402
 from spola.app.storage import Paths  # noqa: E402
 from spola.app.trash import Entry  # noqa: E402
 from spola.gui.window import TrashDialog, VersionsDialog  # noqa: E402
@@ -111,7 +111,7 @@ class TrashDialogTest(unittest.TestCase):
         self.gate.set()
 
     def test_an_error_keeps_progress_and_retry_without_offering_a_partial_group(self):
-        self.enterContext(mock.patch.object(engine_mod, "TRASH_RETRY_S", 0))
+        self.enterContext(mock.patch.object(trash_service, "TRASH_RETRY_S", 0))
 
         def page(cursor):
             if cursor is None:

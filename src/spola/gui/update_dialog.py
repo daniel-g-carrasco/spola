@@ -22,6 +22,7 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 from spola import APP_ID, APP_NAME, __version__  # noqa: E402
 from spola.app import services, updates  # noqa: E402
 from spola.i18n import _  # noqa: E402
+from .ui import header_bar  # noqa: E402
 
 
 class UpdateDialog(Adw.Dialog):
@@ -34,7 +35,7 @@ class UpdateDialog(Adw.Dialog):
         self.connect("closed", lambda *_: self._cancel.set())
 
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
+        header = header_bar(close=False)
         self.later = Gtk.Button(label=_("Later"))
         self.later.connect("clicked", lambda *_: self.close())
         header.pack_start(self.later)

@@ -54,6 +54,7 @@ ITEM_XML = """
     <method name="SecondaryActivate"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
     <method name="ContextMenu"><arg name="x" type="i" direction="in"/><arg name="y" type="i" direction="in"/></method>
     <method name="Scroll"><arg name="delta" type="i" direction="in"/><arg name="orientation" type="s" direction="in"/></method>
+    <method name="ProvideXdgActivationToken"><arg name="token" type="s" direction="in"/></method>
     <signal name="NewTitle"/>
     <signal name="NewIcon"/>
     <signal name="NewAttentionIcon"/>
@@ -253,6 +254,14 @@ class TrayIcon:
         self.app_id = app_id
         self.title = title
         self.on_activate = on_activate
+        # The host's xdg-activation token for the next Activate (the SNI
+        # method ProvideXdgActivationToken, KDE's): on Wayland a window can
+        # come forward only with one, and the click was on the host's
+        # surface, not ours. The app takes it with take_activation_token()
+        # and gives it to the window (Gtk.Window.set_startup_id) before
+        # present(): without it a compositor may leave the window where it
+        # is (Umbriel by default; Noctalia passes none yet, 2026-11).
+        self._activation_token = ""
         self.icon_theme_path = icon_theme_path
         self.icon_name = f"{app_id}-symbolic"
         self.tooltip_title = title
@@ -353,12 +362,15 @@ class TrayIcon:
             pass   # no tray host right now: we stay registered for the next one
 
     def _signal(self, path: str, iface: str, name: str, args: GLib.Variant | None = None) -> None:
-        """Every signal of the tray goes out here."""
+        """Every signal of the tray goes out here. At the end of the session
+        the app updates the tooltip and the menu while the session bus goes
+        away: a closed connection raised and stopped the way out (Spola
+        0.3.52, 06/12/2026). Nobody is left to tell: nothing is said."""
         if self.connection and not self.connection.is_closed():
             try:
                 self.connection.emit_signal(None, path, iface, name, args)
             except GLib.Error:
-                pass    # the session bus went away (the session ends): nobody to tell
+                pass    # closed while the signal went out
 
     def _item_get(self, _conn, _sender, _path, _iface, prop):
         tooltip = (self.icon_name, [], self.tooltip_title, self.tooltip_body)
@@ -379,8 +391,15 @@ class TrayIcon:
         }
         return values.get(prop)
 
-    def _item_call(self, _conn, _sender, _path, _iface, method, _params, invocation):
-        if method in ("Activate", "SecondaryActivate"):
+    def take_activation_token(self) -> str:
+        """The token the host gave for this activation, once ("" without one)."""
+        token, self._activation_token = self._activation_token, ""
+        return token
+
+    def _item_call(self, _conn, _sender, _path, _iface, method, params, invocation):
+        if method == "ProvideXdgActivationToken":
+            self._activation_token = params.unpack()[0]
+        elif method in ("Activate", "SecondaryActivate"):
             GLib.idle_add(lambda: self.on_activate() and False)
         invocation.return_value(None)
 

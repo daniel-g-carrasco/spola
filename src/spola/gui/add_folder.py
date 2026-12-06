@@ -21,7 +21,7 @@ from spola.app import preflight, remote_folders, secrets  # noqa: E402
 from spola.i18n import _  # noqa: E402
 from spola.app.rclone import default_excluded  # noqa: E402
 from spola.app.remote_folders import CachedFolders, KoofrFolders, LocalFolders, blocked, join  # noqa: E402
-from .ui import display_path, escape, run_in_thread  # noqa: E402
+from .ui import display_path, escape, header_bar, run_in_thread  # noqa: E402
 
 MAX_PROBLEMS = 12
 
@@ -81,7 +81,7 @@ class AddFolderDialog(Adw.Dialog):
 
     def _first_page(self) -> Adw.NavigationPage:
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        header = header_bar(close=False)
         cancel = Gtk.Button(label=_("Cancel"))
         cancel.connect("clicked", lambda *_: self.close())
         header.pack_start(cancel)
@@ -296,7 +296,7 @@ class KoofrFolderPage(Adw.NavigationPage):
         self.dialog, self.path = dialog, path
         self.kind, self.reason = blocked(path, dialog.engine.cfg.pairs)
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False)
+        header = header_bar(close=False)
         header.set_title_widget(Adw.WindowTitle(title=name, subtitle=path if path != "/" else ""))
         self.choose = Gtk.Button(label=_("Choose"), css_classes=["suggested-action"],
                                  sensitive=not self.kind)

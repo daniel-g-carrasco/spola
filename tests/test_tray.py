@@ -92,7 +92,8 @@ class TrayTest(unittest.TestCase):
     def tearDown(self):
         self.tray.stop()
         Gio.bus_unown_name(self.owner)
-        self.app_conn.close_sync(None)
+        if not self.app_conn.is_closed():      # a test may have closed it
+            self.app_conn.close_sync(None)
         self.host.close_sync(None)
         spin(0.1)
 
@@ -129,6 +130,14 @@ class TrayTest(unittest.TestCase):
         self.assertGreaterEqual(self.new_icons, 1)
         self.assertLessEqual(self.new_icons, 3)
         self.assertEqual(self.get("org.kde.StatusNotifierItem", "IconName"), "io.example.App-error-symbolic")
+
+    def test_the_hosts_activation_token_is_handed_over_once(self):
+        self.call(ITEM_PATH, "org.kde.StatusNotifierItem", "ProvideXdgActivationToken",
+                  GLib.Variant("(s)", ("token-from-the-host",)))
+        self.call(ITEM_PATH, "org.kde.StatusNotifierItem", "Activate", GLib.Variant("(ii)", (0, 0)))
+        spin(0.3)
+        self.assertEqual(self.tray.take_activation_token(), "token-from-the-host")
+        self.assertEqual(self.tray.take_activation_token(), "")      # once: the next click brings its own
 
     def test_menu_click_and_activate(self):
         reply = self.call("/StatusNotifierItem/Menu", "com.canonical.dbusmenu", "GetLayout",
@@ -230,6 +239,34 @@ class TrayTest(unittest.TestCase):
         _rev, (_id, _props, children) = self.call("/StatusNotifierItem/Menu", "com.canonical.dbusmenu", "GetLayout",
                                                   GLib.Variant("(iias)", (0, -1, []))).unpack()
         self.assertEqual([c[1]["label"] for c in children], ["file-19.txt"])
+
+    def test_a_closed_bus_raises_nothing(self):
+        """At the end of the session the app updates the tooltip and the menu
+        while the bus goes away: every signal goes out through one point,
+        which says nothing to a closed connection instead of raising."""
+        self.tray.set_menu([MenuItem("Sync now", lambda: None), MenuItem("Status: stopping")])
+        self.tray._dirty = set(self.tray._by_id)
+        self.app_conn.close_sync(None)
+        self.assertTrue(self.app_conn.is_closed())
+        self.tray._props_updated()                  # ItemsPropertiesUpdated
+        self.tray._layout_updated()                 # LayoutUpdated
+        self.tray._signal(ITEM_PATH, "org.kde.StatusNotifierItem", "NewToolTip")
+        self.tray._signal(ITEM_PATH, "org.kde.StatusNotifierItem", "NewIcon")
+
+    def test_a_bus_that_closes_while_a_signal_goes_out_raises_nothing(self):
+        class Closing:
+            def is_closed(self):
+                return False        # not yet: it closes while the signal goes out
+
+            def emit_signal(self, *args):
+                raise GLib.Error("The connection is closed")
+
+        real, self.tray.connection = self.tray.connection, Closing()
+        try:
+            self.tray._layout_updated()
+            self.tray._signal(ITEM_PATH, "org.kde.StatusNotifierItem", "NewIcon")
+        finally:
+            self.tray.connection = real
 
 
 if __name__ == "__main__":

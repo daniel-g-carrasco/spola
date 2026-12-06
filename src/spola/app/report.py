@@ -20,14 +20,13 @@ import re
 import subprocess
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 from spola import APP_NAME, __version__
 from spola.core import places
 from spola.core.grouping import group_pairs
 from spola.data import listings
 from . import diagnostics
-from .diagnostics import human, tree_size
+from .diagnostics import human, path_forms, tree_size
 from .storage import Paths
 from .rclone import no_window
 
@@ -64,13 +63,13 @@ class Redactor:
         for n, pair_id in enumerate(rows, 1):
             label = self.folders[pair_id] = f"folder-{n}"
             pair = by_id[pair_id]
-            replace += [(form, label) for form in _forms(pair.local)]
+            replace += [(form, label) for form in path_forms(pair.local)]
             remote = pair.remote.strip("/")
             if remote:
                 replace += [("/" + remote, label + " on Koofr"), (remote, label + " on Koofr")]
         if home is None:
             home = Path.home()
-        self._homes = [form for form in _forms(os.fspath(home)) if form.strip("/\\")]
+        self._homes = [form for form in path_forms(os.fspath(home)) if form.strip("/\\")]
         replace += [(form, "~") for form in self._homes]
         # the longest first: a folder inside the home is named before the home is
         self._replace = sorted(set(replace), key=lambda r: len(r[0]), reverse=True)
@@ -85,7 +84,7 @@ class Redactor:
 
     def in_home(self, path: str) -> bool:
         """A folder under the home: said in the report instead of where it is."""
-        return any(places.within(form, home) for form in _forms(path) for home in self._homes)
+        return any(places.within(form, home) for form in path_forms(path) for home in self._homes)
 
     def text(self, text: str) -> str:
         """The home as "~", the synced folders by their label, the user's
@@ -107,24 +106,6 @@ class Redactor:
         for name, label in self._names.items():
             text = re.sub(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", label, text)
         return text
-
-
-def _forms(path: str) -> list[str]:
-    """A folder as it may be written: as given, normalized, through its
-    links (Fedora Atomic's /home is /var/home), with either separator."""
-    forms = {path, os.path.normpath(path)}
-    try:
-        forms.add(os.path.realpath(path))
-    except (OSError, ValueError):
-        pass
-    for form in list(forms):
-        if form.startswith("/var/home/"):
-            forms.add(form[len("/var"):])
-        elif form.startswith("/home/"):
-            forms.add("/var" + form)
-        forms.add(form.replace("\\", "/"))
-        forms.add(form.replace("/", "\\"))
-    return [form.rstrip("/\\") for form in forms if form.rstrip("/\\")]
 
 
 def _path(match: re.Match) -> str:
@@ -153,8 +134,7 @@ def summary(engine, toolkit: str = "GTK not loaded") -> str:
     redact = Redactor(cfg.pairs)
     # Spola has no theme or language of its own (it follows the desktop):
     # the shared lines get what it has, the settings file's notices included
-    preferences = SimpleNamespace(theme=None, language=None, check_updates=cfg.check_updates,
-                                  notices=cfg.notices)
+    preferences = diagnostics.Preferences(check_updates=cfg.check_updates, notices=tuple(cfg.notices))
     lines = [
         diagnostics.summary(APP_NAME, __version__, preferences, paths, toolkit),
         f"rclone: {engine.rclone or 'not found'}",

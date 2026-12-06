@@ -15,21 +15,23 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from spola import APP_ID, APP_NAME, KOOFR_APP_PASSWORDS_URL, WINDOWS  # noqa: E402
 from spola.app import account, autostart, conflicts, file_managers, jobs, koofr_api  # noqa: E402
-from spola.core import activity, filetree  # noqa: E402
+from spola.core import activity  # noqa: E402
 from spola.app import preflight, report, secrets  # noqa: E402
-from . import plan_tree  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.core.grouping import expected_remote, group_pairs  # noqa: E402
 from spola.i18n import _, count, ngettext, pgettext  # noqa: E402
-from spola.app.rclone import Mode, Outcome, Result, windows_reserved_names_matter  # noqa: E402
+from spola.app.rclone import Mode, Result, windows_reserved_names_matter  # noqa: E402
 from spola.app.runner import newest_log  # noqa: E402
 from spola.app import trash as trash_mod  # noqa: E402
 from .trash_search import TrashSearchRow  # noqa: E402
-from .ui import (SyncAnswers, display_path, escape, file_details, progress_fraction, progress_text, reveal, run_in_thread, run_summary,
+from .conflicts_dialog import ConflictsDialog  # noqa: E402
+from .preview_dialog import PreviewDialog  # noqa: E402
+from .rename_dialog import RenameDialog  # noqa: E402
+from .verify_dialog import VerifyDialog, verification_differences, verification_summary  # noqa: E402
+from .ui import (SyncAnswers, display_path, escape, header_bar, tell, progress_fraction, progress_text, reveal, run_in_thread, run_summary,
                  pair_status_text, place_name, status_badge, status_css, status_detail, status_icon, status_line,
                  status_text, syncing_for_real, when)
 
-PREVIEW_LIMIT = 300
 STATE_VERSION = 2       # window.json of the first layout (600 px wide) is ignored
 
 
@@ -58,14 +60,6 @@ class StatusIcon(Gtk.Stack):
             self.image.set_from_icon_name(status_icon(status))
             self.image.set_css_classes(status_css(status))
         self.set_visible_child(self.image)
-
-
-def header_bar() -> Adw.HeaderBar:
-    """A page's header bar. On Windows a toolbar under the system title bar,
-    which has the window buttons."""
-    if WINDOWS:
-        return Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
-    return Adw.HeaderBar()
 
 
 # On Windows a plain GTK window, so that it keeps the system title bar (an
@@ -229,7 +223,7 @@ class MainWindow(_WindowBase):
 
     def _folders_page(self) -> Adw.NavigationPage:
         view = Adw.ToolbarView()
-        header = header_bar()
+        header = header_bar(page=True)
         if WINDOWS:
             header.set_title_widget(Gtk.Box())      # "Spola" is in the system title bar already
         self.add_button = Gtk.Button(icon_name="list-add-symbolic", tooltip_text=_("Add Folder"))
@@ -917,7 +911,7 @@ class PairPage(Adw.NavigationPage):
         super().__init__(title=pair.name)
         self.window, self.engine, self.pair_id = window, window.engine, pair_id
         view = Adw.ToolbarView()
-        header = header_bar()
+        header = header_bar(page=True)
         header.set_title_widget(Adw.WindowTitle(title=pair.name, subtitle=place_name(os.path.dirname(pair.local))))
         view.add_top_bar(header)
         page = Adw.PreferencesPage()
@@ -1177,176 +1171,6 @@ class PairPage(Adw.NavigationPage):
         dialog.present(self.window)
 
 
-class ConflictsDialog(Adw.Dialog):
-    """One row per conflict: the original name, the two copies with size and
-    date; the row shows the files in the file manager, the menu decides."""
-
-    def __init__(self, window: MainWindow, pair_id: str):
-        super().__init__(title=_("Conflicts"), content_width=560, content_height=520)
-        self.window, self.engine, self.pair_id = window, window.engine, pair_id
-        view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        self.resolve_all = Gtk.Button(label=_("Resolve All…"))
-        self.resolve_all.connect("clicked", lambda *_: ResolveAllDialog(self.window, self.pair_id,
-                                                                        self._resolved).present(self))
-        header.pack_start(self.resolve_all)
-        view.add_top_bar(header)
-        self.page = Adw.PreferencesPage()
-        view.set_content(self.page)
-        self.toasts = Adw.ToastOverlay(child=view)
-        self.set_child(self.toasts)
-        self.group: Adw.PreferencesGroup | None = None
-        self._shown: list[conflicts.Conflict] | None = None
-        self._handler = self.engine.connect("pair-changed", lambda _e, pid: self._fill() if pid == pair_id else None)
-        self.connect("closed", lambda *_: self.engine.disconnect(self._handler))
-        self._fill()
-
-    def _fill(self) -> None:
-        items = self.engine.conflicts(self.pair_id)
-        if items == self._shown:
-            # the pair changed in another way (a run's progress, say): the
-            # rows stay, and so does a menu the user has open
-            return
-        self._shown = items
-        if self.group is not None:
-            self.page.remove(self.group)
-        pair = self.engine.cfg.pair(self.pair_id)
-        self.group = Adw.PreferencesGroup(description=_(
-            "These files were changed both here and on Koofr before the two versions met: both are kept. "
-            "Choose which one goes on under the original name; the other one is kept here among the "
-            "folder's kept copies, and goes to Koofr's trash there."))
-        if not items:
-            self.group.add(Adw.ActionRow(title=_("No conflicts left.")))
-        self.resolve_all.set_visible(bool(items))
-        for conflict in items:
-            row = Adw.ActionRow(title=GLib.markup_escape_text(conflict.original), title_lines=2,
-                                activatable=True, tooltip_text=_("Show in the file manager"))
-            parts = []
-            if conflict.local:
-                parts.append(_("This computer: {details}").format(details=file_details(conflict.local)))
-            if conflict.koofr:
-                parts.append(_("Koofr: {details}").format(details=file_details(conflict.koofr)))
-            row.set_subtitle(GLib.markup_escape_text("\n".join(parts)))
-            row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
-            first = conflict.copies[0]
-            row.connect("activated", lambda _r, c=first: reveal(self.window, os.path.join(pair.local, c.path)))
-            group = Gio.SimpleActionGroup()
-            menu = Gio.Menu()
-            for choice, text in (("local", _("Keep This Computer's")), ("koofr", _("Keep Koofr's")),
-                                 ("both", _("Keep Both, Renamed"))):
-                action = Gio.SimpleAction.new(choice, None)
-                action.connect("activate", lambda _a, _p, c=conflict, ch=choice: self._resolve(c, ch))
-                action.set_enabled((choice != "local" or conflict.local is not None)
-                                   and (choice != "koofr" or conflict.koofr is not None))
-                group.add_action(action)
-                menu.append(text, f"conflict.{choice}")
-            row.insert_action_group("conflict", group)
-            button = Gtk.MenuButton(label=_("Resolve"), menu_model=menu, valign=Gtk.Align.CENTER)
-            row.add_suffix(button)
-            self.group.add(row)
-        self.page.add(self.group)
-
-    def _resolve(self, conflict: conflicts.Conflict, choice: str) -> None:
-        try:
-            self.engine.resolve_conflict(self.pair_id, conflict, choice)
-        except (conflicts.ResolveError, OSError) as e:
-            self.toasts.add_toast(Adw.Toast(title=escape(str(e)), timeout=6))
-
-    def _resolved(self, done: int, errors: list[str]) -> None:
-        self._fill()
-        tell(self.toasts, ngettext("{n} conflict resolved", "{n} conflicts resolved", done).format(n=done) if done else "",
-             errors)
-
-
-def tell(toasts: Adw.ToastOverlay, done: str, errors: list[str]) -> None:
-    """The outcome of an action on many files: what was done, the first
-    problem and how many more."""
-    if done:
-        toasts.add_toast(Adw.Toast(title=escape(done), timeout=4))
-    if errors:
-        more = len(errors) - 1
-        text = errors[0] if not more else ngettext("{error} (and {n} more)", "{error} (and {n} more)", more).format(
-            error=errors[0], n=more)
-        toasts.add_toast(Adw.Toast(title=escape(text), timeout=8))
-
-
-class ResolveAllDialog(Adw.Dialog):
-    """Every conflict of a folder with one rule. What happens to each file is
-    listed before anything is done; what the rule cannot decide is left to
-    the user."""
-
-    ICONS = {conflicts.LOCAL: "computer-symbolic", conflicts.KOOFR: "folder-remote-symbolic",
-             conflicts.BOTH: "edit-copy-symbolic", None: "dialog-question-symbolic"}
-
-    def __init__(self, window: MainWindow, pair_id: str, on_done):
-        super().__init__(title=_("Resolve All Conflicts"), content_width=560, content_height=620)
-        self.engine, self.pair_id, self.on_done = window.engine, pair_id, on_done
-        self.decisions: list[conflicts.Decision] = []
-        view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
-        cancel = Gtk.Button(label=_("Cancel"))
-        cancel.connect("clicked", lambda *_: self.close())
-        header.pack_start(cancel)
-        self.confirm = Gtk.Button(label=_("Resolve"))
-        self.confirm.connect("clicked", lambda *_: self._resolve())
-        header.pack_end(self.confirm)
-        view.add_top_bar(header)
-
-        self.page = Adw.PreferencesPage()
-        group = Adw.PreferencesGroup(title=_("Which Version to Keep"), description=_(
-            "A version that is not kept stays among the folder's kept copies here and goes to Koofr's trash, "
-            "where you can get it back."))
-        first = None
-        for rule, title, subtitle in ((conflicts.NEWER, _("The Newer One"), _("By modification date")),
-                                      (conflicts.LOCAL, _("This Computer's"), ""),
-                                      (conflicts.KOOFR, _("Koofr's"), ""),
-                                      (conflicts.BOTH, _("Both, Renamed"), _("Nothing is set aside"))):
-            check = Gtk.CheckButton(valign=Gtk.Align.CENTER, group=first)
-            first = first or check
-            row = Adw.ActionRow(title=title, subtitle=subtitle, activatable_widget=check)
-            row.add_prefix(check)
-            check.connect("toggled", lambda c, r=rule: self._show(r) if c.get_active() else None)
-            group.add(row)
-        self.page.add(group)
-        self.list_group: Adw.PreferencesGroup | None = None
-        self.toasts = Adw.ToastOverlay(child=self.page)
-        view.set_content(self.toasts)
-        self.set_child(view)
-        first.set_active(True)
-
-    def _show(self, rule: str) -> None:
-        self.decisions = [conflicts.decide(c, rule) for c in self.engine.conflicts(self.pair_id)]
-        if self.list_group is not None:
-            self.page.remove(self.list_group)
-        decided = sum(1 for d in self.decisions if d.choice)
-        left = len(self.decisions) - decided
-        self.list_group = Adw.PreferencesGroup(title=_("What Happens"))
-        if left:
-            self.list_group.set_description(ngettext(
-                "{n} file is left to you: the rule cannot decide it.",
-                "{n} files are left to you: the rule cannot decide them.", left).format(n=left))
-        for decision in self.decisions[:PREVIEW_LIMIT]:
-            row = Adw.ActionRow(title=escape(decision.conflict.original), title_lines=2,
-                                subtitle=escape(decision.reason), subtitle_lines=2)
-            row.add_prefix(Gtk.Image(icon_name=self.ICONS[decision.choice]))
-            self.list_group.add(row)
-        if len(self.decisions) > PREVIEW_LIMIT:
-            self.list_group.add(Adw.ActionRow(title=_("…and {n} more").format(n=len(self.decisions) - PREVIEW_LIMIT)))
-        self.page.add(self.list_group)
-        self.confirm.set_sensitive(decided > 0)
-        drops = any(d.choice in (conflicts.LOCAL, conflicts.KOOFR) for d in self.decisions)
-        self.confirm.set_css_classes(["destructive-action" if drops else "suggested-action"])
-
-    def _resolve(self) -> None:
-        try:
-            done, errors = self.engine.resolve_conflicts(self.pair_id, self.decisions)
-        except conflicts.ResolveError as e:
-            self.toasts.add_toast(Adw.Toast(title=escape(str(e)), timeout=6))
-            return
-        self.close()
-        self.on_done(done, errors)
-
-
 class TrashDialog(Adw.Dialog):
     """What was deleted on Koofr in this folder and is still in Koofr's
     trash, one row per deletion (the files deleted together): the one chosen
@@ -1359,7 +1183,7 @@ class TrashDialog(Adw.Dialog):
         self.running = self.closed = False
         self.connect("closed", lambda *_: (setattr(self, "closed", True), self.trash_search.close()))
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
+        header = header_bar()
         self.restore = Gtk.Button(label=_("Restore"), css_classes=["suggested-action"], sensitive=False)
         self.restore.connect("clicked", lambda *_: self._restore())
         header.pack_end(self.restore)
@@ -1580,7 +1404,7 @@ class VersionsDialog(Adw.Dialog):
         self.trash_search = TrashSearchRow(self.engine, self._trash_update)
         self.query = ""
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
+        header = header_bar()
         header.set_title_widget(Adw.WindowTitle(title=title, subtitle=name))
         view.add_top_bar(header)
         if kind == "deleted":
@@ -1810,7 +1634,7 @@ class KeptCopiesDialog(Adw.Dialog):
         self.window, self.engine, self.pair_id = window, window.engine, pair_id
         self.query = ""
         view = Adw.ToolbarView()
-        view.add_top_bar(Adw.HeaderBar())
+        view.add_top_bar(header_bar())
         search = Gtk.SearchEntry(placeholder_text=_("Search by name"), hexpand=True,
                                  margin_start=12, margin_end=12, margin_top=6, margin_bottom=6)
         search.connect("search-changed", lambda e: self._search(e.get_text()))
@@ -1859,152 +1683,6 @@ class KeptCopiesDialog(Adw.Dialog):
         self.page.add(self.group)
 
 
-def verification_differences(preview) -> int:
-    """How many files a kept verification found different, 0 for none or
-    for no verification."""
-    if preview is None or preview.mode is not Mode.CHECK or preview.outcome is None:
-        return 0
-    plan = preview.outcome.plan
-    return len(plan.upload) + len(plan.download) + len(plan.conflicts) + len(plan.error_paths)
-
-
-def verification_summary(preview) -> str:
-    """"14:20 · the same on both sides", or how many differences; "" when
-    there is no verification to tell about."""
-    if preview is None or preview.mode is not Mode.CHECK or preview.outcome is None:
-        return ""
-    n = verification_differences(preview)
-    what = ngettext("{n} difference", "{n} differences", n).format(n=count(n)) if n else _("the same on both sides")
-    return f"{when(preview.finished)} · {what}"
-
-
-class VerifyDialog(Adw.Dialog):
-    """Both sides compared by size and checksum (verify.py): the same, or
-    what differs, each kind on a tree page of its own. Nothing is changed;
-    the preview of the next sync says what it would do about them."""
-
-    def __init__(self, window: MainWindow, pair_id: str):
-        super().__init__(title=_("Verify Both Sides"), content_width=560, content_height=560)
-        self.window, self.engine, self.pair_id = window, window.engine, pair_id
-        self.waiting = False
-        view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        self.again = Gtk.Button(label=_("Verify Again"), sensitive=False)
-        self.again.connect("clicked", lambda *_: self._start(refresh=True))
-        header.pack_start(self.again)
-        view.add_top_bar(header)
-        self.page = Adw.PreferencesPage()
-        self.spinner_group = Adw.PreferencesGroup()
-        self.progress_row = Adw.ActionRow(title=_("Comparing…"), subtitle_lines=0)
-        self.progress_row.add_prefix(Adw.Spinner())
-        self.spinner_group.add(self.progress_row)
-        self.result_group: Adw.PreferencesGroup | None = None
-        self.toasts = Adw.ToastOverlay(child=self.page)
-        view.set_content(self.toasts)
-        self.nav = Adw.NavigationView()
-        self.nav.add(Adw.NavigationPage(title=_("Verify Both Sides"), child=view))
-        self.set_child(self.nav)
-        self._handler = self.engine.connect("pair-changed",
-                                            lambda _e, pid: self._changed() if pid == pair_id else None)
-        self.connect("closed", lambda *_: self._closed())
-        self._start()
-
-    def _closed(self) -> None:
-        self.engine.disconnect(self._handler)
-        if self.waiting:
-            # closed while it runs: it goes on, and its result is a notification
-            self.engine.forget_listener(self.pair_id, self._done)
-
-    def _start(self, refresh: bool = False) -> None:
-        if self.result_group is not None:
-            self.page.remove(self.result_group)
-            self.result_group = None
-        if self.spinner_group.get_parent() is None:
-            self.page.add(self.spinner_group)
-        self.again.set_sensitive(False)
-        self.waiting = True
-        self.engine.preview(self.pair_id, Mode.CHECK, False, self._done, reason="verify", refresh=refresh)
-        self._changed()
-
-    def _changed(self) -> None:
-        rt = self.engine.runtime.get(self.pair_id)
-        preview = rt.preview if rt else None
-        if not self.waiting or preview is None or preview.mode is not Mode.CHECK or not preview.running:
-            return
-        if rt.task is not preview.task:
-            text = (_("Waiting for this folder's sync to finish…") if rt.task is not None
-                    else _("Waiting for another preview to finish…"))
-        elif rt.run is None:
-            text = _("Looking at the files on this computer…")
-        else:
-            checks = (preview.stats or {}).get("checks") or 0
-            text = ngettext("{n} file compared", "{n} files compared", checks).format(n=count(checks))
-        self.progress_row.set_subtitle(escape(text))
-
-    def _done(self, outcome: Outcome | None, error: str) -> None:
-        self.waiting = False
-        self.again.set_sensitive(True)
-        if self.spinner_group.get_parent() is not None:
-            self.page.remove(self.spinner_group)
-        group = Adw.PreferencesGroup()
-        if outcome is None:
-            row = Adw.ActionRow(title=escape(error or _("The verification failed")), title_lines=3)
-            row.add_prefix(Gtk.Image(icon_name="dialog-error-symbolic"))
-            group.add(row)
-        else:
-            plan = outcome.plan
-            kinds = ((_("Only on this computer"), plan.upload, False), (_("Only on Koofr"), plan.download, True),
-                     (_("Different"), plan.conflicts, False), (_("Could not be compared"), plan.error_paths, False))
-            if not any(items for _t, items, _k in kinds):
-                row = Adw.ActionRow(title=escape(ngettext("{n} file, the same on both sides",
-                                                          "{n} files, the same on both sides", outcome.identical)
-                                                 .format(n=count(outcome.identical))),
-                                    subtitle=escape(_("Sizes and checksums match. Nothing was changed.")))
-                row.add_prefix(Gtk.Image(icon_name="emblem-ok-symbolic"))
-                group.add(row)
-            else:
-                group.set_description(escape(ngettext(
-                    "{n} file is the same on both sides; these differ. Nothing was changed: the preview of "
-                    "the next sync says what it would do about them.",
-                    "{n} files are the same on both sides; these differ. Nothing was changed: the preview of "
-                    "the next sync says what it would do about them.", outcome.identical)
-                    .format(n=count(outcome.identical))))
-                for title, items, on_koofr in kinds:
-                    if not items:
-                        continue
-                    nodes = filetree.build([(path, "", path) for path in items])
-                    files, _size = filetree.totals(nodes)
-                    row = Adw.ActionRow(title=title, subtitle=escape(plan_tree.amount(files, 0)), activatable=True)
-                    row.add_suffix(Gtk.Image(icon_name="go-next-symbolic",
-                                             accessible_role=Gtk.AccessibleRole.PRESENTATION))
-                    row.connect("activated", lambda _r, t=title, n=nodes, k=on_koofr: self.nav.push(
-                        plan_tree.PlanTreePage(t, n, lambda node, k=k: self._show(node.show, k),
-                                               _("Open on Koofr") if k else _("Show in the file manager"))))
-                    group.add(row)
-            rt = self.engine.runtime.get(self.pair_id)
-            if rt is not None and rt.preview is not None and rt.preview.stale:
-                group.add(Adw.ActionRow(title=escape(_("Files changed since: verify again for the current picture.")),
-                                        title_lines=2))
-        self.result_group = group
-        self.page.add(group)
-
-    def _show(self, path: str, on_koofr: bool) -> None:
-        show_in_pair(self.window, self.engine, self.pair_id, path, on_koofr)
-
-
-def show_in_pair(window, engine: Engine, pair_id: str, path: str, on_koofr: bool) -> None:
-    """A file of a list (a preview's, a verification's): its folder on
-    Koofr's site, or the file in the file manager."""
-    pair = engine.cfg.pair(pair_id)
-    if pair is None:
-        return
-    if on_koofr:
-        url = koofr_api.folder_url(engine.cfg.mount_id, pair.remote, path)
-        Gtk.UriLauncher.new(url).launch(window, None, None, None)
-    else:
-        reveal(window, os.path.join(pair.local, path))
-
-
 class LeftOutDialog(Adw.Dialog):
     """The files a run leaves out because Koofr refuses their names."""
 
@@ -2012,7 +1690,7 @@ class LeftOutDialog(Adw.Dialog):
         super().__init__(title=_("Files Not Synced"), content_width=560, content_height=480)
         self.window, self.engine, self.pair_id = window, window.engine, pair_id
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
+        header = header_bar()
         self.rename_all = Gtk.Button(label=_("Rename All…"))
         self.rename_all.connect("clicked", lambda *_: self._rename_all())
         header.pack_start(self.rename_all)
@@ -2083,55 +1761,6 @@ class LeftOutDialog(Adw.Dialog):
              errors)
 
 
-class RenameDialog(Adw.Dialog):
-    """Names Koofr accepts for the files it refuses: listed first, renamed on
-    this computer once confirmed, synced at the next run."""
-
-    def __init__(self, window: MainWindow, pair_id: str, refused: list, on_done):
-        super().__init__(title=_("Rename Files"), content_width=560, content_height=560)
-        self.engine, self.pair_id, self.on_done = window.engine, pair_id, on_done
-        pair = self.engine.cfg.pair(pair_id)
-        self.plan = preflight.rename_plan(pair.local, refused, pair.remote)
-        view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
-        cancel = Gtk.Button(label=_("Cancel"))
-        cancel.connect("clicked", lambda *_: self.close())
-        header.pack_start(cancel)
-        confirm = Gtk.Button(label=_("Rename"), css_classes=["suggested-action"],
-                             sensitive=any(new for _item, new in self.plan))
-        confirm.connect("clicked", lambda *_: self._rename())
-        header.pack_end(confirm)
-        view.add_top_bar(header)
-        page = Adw.PreferencesPage()
-        group = Adw.PreferencesGroup(description=_(
-            "Spola renames them on this computer so that Koofr accepts them, then syncs them. Nothing is deleted."))
-        for item, new in self.plan[:PREVIEW_LIMIT]:
-            if new:
-                subtitle, icon = _("New name: “{name}”").format(name=os.path.basename(new)), "document-edit-symbolic"
-            elif item.code == "long-path":
-                subtitle, icon = _("No name to suggest: the path is too long, shorten it yourself."), "dialog-question-symbolic"
-            else:
-                subtitle, icon = _("No name to suggest: rename it yourself."), "dialog-question-symbolic"
-            row = Adw.ActionRow(title=escape(item.path), title_lines=2, subtitle=escape(subtitle), subtitle_lines=2)
-            row.add_prefix(Gtk.Image(icon_name=icon))
-            group.add(row)
-        if len(self.plan) > PREVIEW_LIMIT:
-            group.add(Adw.ActionRow(title=_("…and {n} more").format(n=len(self.plan) - PREVIEW_LIMIT)))
-        page.add(group)
-        self.toasts = Adw.ToastOverlay(child=page)
-        view.set_content(self.toasts)
-        self.set_child(view)
-
-    def _rename(self) -> None:
-        try:
-            done, errors = self.engine.rename_refused(self.pair_id, [(item.path, new) for item, new in self.plan if new])
-        except conflicts.ResolveError as e:
-            self.toasts.add_toast(Adw.Toast(title=escape(str(e)), timeout=6))
-            return
-        self.close()
-        self.on_done(done, errors)
-
-
 class ExclusionsDialog(Adw.Dialog):
     """The pair's exclusions, in rclone's filter syntax, as a text."""
 
@@ -2140,7 +1769,7 @@ class ExclusionsDialog(Adw.Dialog):
         self.window, self.engine, self.pair_id = window, window.engine, pair_id
         pair = self.engine.cfg.pair(pair_id)
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        header = header_bar(close=False)
         cancel = Gtk.Button(label=_("Cancel"))
         cancel.connect("clicked", lambda *_: self.close())
         header.pack_start(cancel)
@@ -2422,319 +2051,6 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self._set("autostart", enabled)
         app = getattr(self.engine, "app", None)
         autostart.apply(enabled, app.get_dbus_connection() if app else None)
-
-
-class PreviewDialog(Adw.Dialog):
-    """What a run would do, from a dry run the engine keeps: the dialog can be
-    closed while it runs (it goes on, and Spola says when it is ready),
-    opened again at once, or stopped for good with Cancel. `confirm_label`
-    None means information only."""
-
-    def __init__(self, window: MainWindow, pair_id: str, mode: Mode, force: bool,
-                 title: str, explanation: str, confirm_label: str | None):
-        super().__init__(title=title, content_width=560, content_height=600)
-        self.window, self.engine = window, window.engine
-        self.pair_id, self.mode, self.force = pair_id, mode, force
-        self.waiting = self.closing = self.short_of_space = False
-        view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=confirm_label is None,
-                               show_start_title_buttons=False)
-        if confirm_label:
-            cancel = Gtk.Button(label=_("Cancel"))
-            cancel.connect("clicked", lambda *_: self._cancel())
-            header.pack_start(cancel)
-            self.confirm = Gtk.Button(label=confirm_label, css_classes=["suggested-action"], sensitive=False)
-            self.confirm.connect("clicked", lambda *_: self._confirm())
-            header.pack_end(self.confirm)
-        else:
-            self.confirm = None
-        view.add_top_bar(header)
-
-        self.page = Adw.PreferencesPage()
-        intro = Adw.PreferencesGroup(description=explanation)
-        self.page.add(intro)
-        # while it runs: how far it is, and the way out that lets it go on
-        self.spinner_group = Adw.PreferencesGroup()
-        self.spinner_row = Adw.ActionRow(title=_("Comparing the two folders…"),
-                                         subtitle=_("Nothing is changed while the preview runs."), subtitle_lines=2)
-        self.spinner_row.add_prefix(Adw.Spinner())
-        self.spinner_group.add(self.spinner_row)
-        background = Adw.ButtonRow(title=_("Continue in Background"))
-        background.connect("activated", lambda *_: self.close())
-        self.spinner_group.add(background)
-        self.info_group: Adw.PreferencesGroup | None = None
-        self.result_group: Adw.PreferencesGroup | None = None
-        self.toasts = Adw.ToastOverlay(child=self.page)
-        view.set_content(self.toasts)
-        # each kind of change opens on a page of its own, as a tree of folders
-        self.nav = Adw.NavigationView()
-        self.nav.add(Adw.NavigationPage(title=title, child=view))
-        self.set_child(self.nav)
-        self.shown: Outcome | None = None          # the outcome on screen
-        self.outdated_group: Adw.PreferencesGroup | None = None
-        self.links_group: Adw.PreferencesGroup | None = None
-        self._handler = self.engine.connect("pair-changed",
-                                            lambda _e, pid: self._changed() if pid == pair_id else None)
-        # the preview ages too: after its time, Confirm would act on an old picture
-        self._tick = GLib.timeout_add_seconds(30, lambda: self._check_current() or True)
-        self.connect("closed", lambda *_: self._closed())
-        self._start()
-
-    def _start(self, refresh: bool = False) -> None:
-        for group in (self.info_group, self.result_group, self.outdated_group, self.links_group):
-            if group is not None:
-                self.page.remove(group)
-        self.info_group = self.result_group = self.outdated_group = self.links_group = None
-        self.shown = None
-        if self.spinner_group.get_parent() is None:
-            self.page.add(self.spinner_group)
-        if self.confirm is not None:
-            self.confirm.set_sensitive(False)
-            self.confirm.set_css_classes(["suggested-action"])
-        self.waiting = True
-        self.engine.preview(self.pair_id, self.mode, self.force, self._done, refresh=refresh)
-        self._progress()
-
-    def _progress(self) -> None:
-        """While it runs: waiting its turn, looking at this computer, then how
-        many files and folders it has listed on both sides."""
-        rt = self.engine.runtime.get(self.pair_id)
-        preview = rt.preview if rt else None
-        if not self.waiting or preview is None or not preview.running:
-            return
-        if rt.task is not preview.task:
-            text = (_("Waiting for this folder's sync to finish…") if rt.task is not None
-                    else _("Waiting for another preview to finish…"))
-        elif rt.run is None:
-            text = _("Looking at the files on this computer…")
-        else:
-            listed = int((preview.stats or {}).get("listed") or 0)
-            text = (ngettext("{n} file or folder compared so far", "{n} files and folders compared so far",
-                             listed).format(n=count(listed)) if listed else _("Listing the files on both sides…"))
-        self.spinner_row.set_subtitle(escape(text + "\n" + _("Nothing is changed while the preview runs.")))
-
-    def _changed(self) -> None:
-        if self.waiting:
-            self._progress()
-        else:
-            self._check_current()
-
-    def _check_current(self) -> None:
-        """Shown and finished: is the preview on screen still the one the
-        engine keeps, fresh and not overtaken by a change? Otherwise Confirm
-        goes off, and the way to go on is to prepare it again."""
-        if self.confirm is None or self.waiting or self.closing or self.shown is None or self.outdated_group:
-            return
-        rt = self.engine.runtime.get(self.pair_id)
-        preview = rt.preview if rt else None
-        if preview is not None and preview.outcome is self.shown and preview.fresh() and not preview.stale:
-            return
-        self.confirm.set_sensitive(False)
-        group = self.outdated_group = Adw.PreferencesGroup()
-        row = Adw.ActionRow(title=escape(_("Something Changed Since This Preview")),
-                            subtitle=escape(_("What the sync would do may differ now: look at it again before confirming.")),
-                            subtitle_lines=3)
-        row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
-        refresh = Gtk.Button(label=_("Refresh"), valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
-        refresh.connect("clicked", lambda *_: self._start(refresh=True))
-        row.add_suffix(refresh)
-        group.add(row)
-        self.page.add(group)
-
-    def _links(self, outcome: Outcome) -> None:
-        """The public links this run would remove on Koofr, before the list
-        of what it does: Koofr removes a link with what it points to."""
-        rt = self.engine.runtime.get(self.pair_id)
-        preview = rt.preview if rt else None
-        risks = preview.links_at_risk if preview is not None and preview.outcome is outcome else ()
-        if not risks:
-            return
-        group = self.links_group = Adw.PreferencesGroup(
-            title=escape(_("Public Links That Stop Working")),
-            description=escape(_("Koofr removes a public link together with the file or folder it points to. "
-                                 "A new link has a different address: whoever has the old one needs the new one.")))
-        for risk in risks:
-            parts = [ngettext("Opened {n} time", "Opened {n} times", risk.opened).format(n=count(risk.opened))]
-            if risk.successor:
-                parts.append(_("Its files seem to be in “{folder}” now: after the sync, share that folder "
-                               "again.").format(folder=risk.successor))
-            row = Adw.ActionRow(title=escape(risk.path), subtitle=escape("\n".join(parts)), title_lines=0,
-                                subtitle_lines=0)
-            row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
-            group.add(row)
-        self.page.add(group)
-
-    def _closed(self) -> None:
-        GLib.source_remove(self._tick)
-        self.engine.disconnect(self._handler)
-        if self.waiting and not self.closing:
-            # closed while it runs: it goes on, and tells the user when it is ready
-            self.engine.forget_listener(self.pair_id, self._done)
-
-    def _cancel(self) -> None:
-        self.closing = True
-        if self.waiting:
-            self.engine.cancel_preview(self.pair_id)
-        self.close()
-
-    def _done(self, outcome: Outcome | None, error: str) -> None:
-        if self.closing:
-            return
-        self.waiting = False
-        if self.spinner_group.get_parent() is not None:
-            self.page.remove(self.spinner_group)
-        group = self.result_group = Adw.PreferencesGroup()
-        if outcome is None:
-            self.page.add(group)
-            group.add(Adw.ActionRow(title=_("The preview failed"), subtitle=GLib.markup_escape_text(error)))
-            return
-        plan = outcome.plan
-        self.shown = outcome
-        self._info(outcome)
-        self._links(outcome)
-        self.page.add(group)
-        if outcome.result is not Result.OK and not plan.empty:
-            group.set_description(_("Note: {message}").format(message=outcome.message))
-        elif outcome.result is not Result.OK:
-            group.add(Adw.ActionRow(title=_("The preview stopped"),
-                                    subtitle=GLib.markup_escape_text(outcome.message or ""), subtitle_lines=4))
-            return
-        # the last field: the file is only on Koofr for now, so a click opens its folder there.
-        # Moves are (from, to) pairs.
-        rows = [
-            # the theme's own transfer icons (Adwaita's go-up and go-down are
-            # chevrons, which next to a row's chevron read as "expand")
-            (plan.upload, _("Copied to Koofr"), "send-to-symbolic", False),
-            (plan.download, _("Copied to this computer"), "folder-download-symbolic", True),
-            (plan.moved_remote, _("Moved or renamed here: moved the same way on Koofr"), "go-jump-symbolic", False),
-            (plan.moved_local, _("Moved or renamed on Koofr: moved the same way here"), "go-jump-symbolic", False),
-            (plan.replace_local, _("Replaced here by the newer Koofr version (the old one goes to the backup)"),
-             "document-revert-symbolic", False),
-            (plan.delete_local, _("Deleted here (moved to Spola's backup)"), "user-trash-symbolic", False),
-            (plan.delete_remote, _("Deleted on Koofr"), "user-trash-symbolic", True),
-            (plan.conflicts, _("Changed on both sides: both versions are kept"), "dialog-warning-symbolic", False),
-            (plan.refused, _("Left out: Koofr does not accept these names (rename them to sync them)"),
-             "action-unavailable-symbolic", False),
-        ]
-        if plan.empty:
-            group.add(Adw.ActionRow(title=_("Nothing to do: the two folders already match.")))
-        elif self.force and (plan.moved_remote or plan.moved_local) and not group.get_description():
-            group.set_description(_("Moved and renamed files count as deletions for the safety check, "
-                                    "but they are moved the same way on the other side, not deleted."))
-        rt = self.engine.runtime.get(self.pair_id)
-        why = {r.path: preflight.refused_reason(r.code, r.other) for r in (rt.pending_refused if rt else [])}
-        # the files of the last run, here and on Koofr: how much of each folder a change touches
-        preview = rt.preview if rt else None
-        bases = preview.bases if preview is not None and preview.outcome is outcome else None
-        base_counts = preview.base_counts if bases is not None else None     # counted in the preparing thread
-        on_side = {id(plan.upload): 0, id(plan.download): 1, id(plan.moved_remote): 0, id(plan.moved_local): 1,
-                   id(plan.replace_local): 0, id(plan.delete_local): 0, id(plan.delete_remote): 1,
-                   id(plan.conflicts): 0, id(plan.refused): 0}
-        for paths, title, icon, on_koofr in rows:
-            if not paths:
-                continue
-            entries = []
-            for entry in paths:
-                if isinstance(entry, tuple):
-                    # a move: shown where it goes, with where it was; here the
-                    # file is still where it was if Koofr moved it, already
-                    # moved if this computer did
-                    old, path = entry
-                    here = path if paths is plan.moved_remote else old
-                    entries.append((path, _("From “{path}”").format(path=old), here))
-                else:
-                    # a left-out name says why: most of them look perfectly normal
-                    entries.append((entry, why.get(entry, "") if paths is plan.refused else "", entry))
-            base = bases[on_side[id(paths)]] if bases is not None else None
-            counted = base_counts[on_side[id(paths)]] if base_counts is not None else None
-            nodes = filetree.build(entries, plan.sizes, plan.folders, base, counted)
-            files, size = filetree.totals(nodes)
-            if paths is plan.upload or paths is plan.download:
-                size = size or (plan.upload_bytes if paths is plan.upload else plan.download_bytes)
-            subtitle = plan_tree.amount(files, size)
-            if base is not None:
-                part = filetree.share(files, filetree.whole([e[0] for e in entries], base))
-                subtitle += f" · {part}" if part else ""
-            row = Adw.ActionRow(title=title, subtitle=escape(subtitle), title_lines=2, activatable=True)
-            row.add_prefix(Gtk.Image(icon_name=icon))
-            row.add_suffix(Gtk.Image(icon_name="go-next-symbolic", accessible_role=Gtk.AccessibleRole.PRESENTATION))
-            row.connect("activated", lambda _r, t=title, n=nodes, k=on_koofr: self.nav.push(plan_tree.PlanTreePage(
-                t, n, lambda node, k=k: self._show(node.show, k),
-                _("Open on Koofr") if k else _("Show in the file manager"))))
-            group.add(row)
-        pair = self.engine.cfg.pair(self.pair_id)
-        if plan.refused and rt is not None and pair is not None and any(
-                new for _item, new in preflight.rename_plan(pair.local, rt.pending_refused, pair.remote)):
-            rename = Adw.ButtonRow(title=_("Rename Them…"))
-            refused = list(rt.pending_refused)
-            rename.connect("activated", lambda *_: RenameDialog(self.window, self.pair_id, refused,
-                                                                self._renamed).present(self))
-            group.add(rename)
-        if self.confirm is not None:
-            self.confirm.set_sensitive(True)
-            if plan.delete_remote or plan.delete_local:
-                self.confirm.set_css_classes(["destructive-action"])
-            elif self.short_of_space:
-                self.confirm.set_css_classes([])       # possible, no longer the obvious choice
-
-    def _info(self, outcome: Outcome) -> None:
-        """Above the lists: whether Koofr has room for what goes up, and how
-        old the preview is when it was kept from earlier."""
-        self.short_of_space = False
-        rt = self.engine.runtime.get(self.pair_id)
-        preview = rt.preview if rt else None
-        group, rows = Adw.PreferencesGroup(), 0
-        plan = outcome.plan
-        free = preview.free_bytes if preview is not None and preview.outcome is outcome else None
-        if plan.upload_bytes and free is not None:
-            needed, room = GLib.format_size(plan.upload_bytes), GLib.format_size(free)
-            row = Adw.ActionRow(subtitle_lines=4)
-            if plan.upload_bytes > free:
-                self.short_of_space = True
-                row.set_title(escape(_("Not Enough Space on Koofr")))
-                row.set_subtitle(escape(_(
-                    "{needed} to upload, {free} free. Leave some folders out (Exclusions) or make room on Koofr "
-                    "first: otherwise the sync stops when Koofr is full.").format(needed=needed, free=room)))
-                row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["error"]))
-            else:
-                row.set_title(escape(_("Space on Koofr")))
-                row.set_subtitle(escape(_("{needed} to upload, {free} free").format(needed=needed, free=room)))
-                row.add_prefix(Gtk.Image(icon_name="drive-harddisk-symbolic"))
-            group.add(row)
-            rows += 1
-        if preview is not None and preview.outcome is outcome and time.time() - preview.finished > 60:
-            row = Adw.ActionRow(title=escape(_("Prepared at {time}").format(time=when(preview.finished))),
-                                subtitle=escape(_("Changes made since then are not in this list.")))
-            refresh = Gtk.Button(label=_("Refresh"), valign=Gtk.Align.CENTER)
-            refresh.connect("clicked", lambda *_: self._start(refresh=True))
-            row.add_suffix(refresh)
-            group.add(row)
-            rows += 1
-        if rows:
-            self.info_group = group
-            self.page.add(group)
-
-    def _renamed(self, done: int, errors: list[str]) -> None:
-        """The names changed: what the run would do changed too."""
-        tell(self.toasts, ngettext("{n} file renamed", "{n} files renamed", done).format(n=count(done)) if done else "",
-             errors)
-        self._start(refresh=True)
-
-    def _show(self, path: str, on_koofr: bool) -> None:
-        show_in_pair(self.window, self.engine, self.pair_id, path, on_koofr)
-
-    def _confirm(self) -> None:
-        if not self.engine.confirm(self.pair_id, self.mode, self.force):
-            # the preview was overtaken while the dialog was open: again, before confirming
-            tell(self.toasts, _("The preview is no longer current: it is prepared again."), [])
-            self._start(refresh=True)
-            return
-        pair = self.engine.cfg.pair(self.pair_id)
-        if pair is not None and self.engine.confirmed_waiting(self.pair_id) and self.engine.active is not None:
-            # another folder is syncing: the confirmation is not lost, it waits
-            self.window.toast(_("“{name}” confirmed: it starts as soon as the sync in progress is done")
-                              .format(name=pair.name))
-        self.close()
 
 
 def toolkit_versions() -> str:

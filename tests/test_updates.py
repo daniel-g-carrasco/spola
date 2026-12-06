@@ -11,6 +11,7 @@ mocks."""
 import base64
 import dataclasses
 import datetime
+import gc
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -212,14 +214,12 @@ class NoReleaseTest(unittest.TestCase):
         that takes every UpdateError as a failure still does, and says
         GitHub's answer as before."""
         missing = urllib.error.HTTPError(PROJECT.latest_release_api, 404, "Not Found", {}, None)
-        self.addCleanup(missing.close)
         with mock.patch.object(updates, "_get", side_effect=missing):
             with self.assertRaises(updates.NoRelease) as caught:
                 updates.latest_release(PROJECT)
         self.assertIsInstance(caught.exception, updates.UpdateError)
         self.assertEqual(str(caught.exception), "GitHub answered 404")
         failing = urllib.error.HTTPError(PROJECT.latest_release_api, 500, "Server Error", {}, None)
-        self.addCleanup(failing.close)
         with mock.patch.object(updates, "_get", side_effect=failing):
             with self.assertRaises(updates.UpdateError) as caught:
                 updates.latest_release(PROJECT)
@@ -234,6 +234,30 @@ class ReleaseContactTest(unittest.TestCase):
                 with self.assertRaises(updates.NoRelease if status == 404 else updates.UpdateError) as caught:
                     updates.latest_release(PROJECT)
                 self.assertTrue(caught.exception.http_response)
+
+    def test_an_error_answer_is_closed_and_leaves_no_warning(self):
+        """GitHub's error answer holds its body: closed by the check and the
+        download, not left to the collector (ResourceWarning)."""
+        asset = updates.Asset(name=NAME, url="https://example/setup.exe", size=1, sha256="0" * 64,
+                              signature_url="https://example/setup.exe.minisig")
+        calls = (lambda: updates.latest_release(PROJECT),
+                 lambda: updates.download(SIGNED, asset, Path(tempfile.gettempdir()) / "never-written.exe"))
+        for status in (403, 404, 500):
+            for call in calls:
+                error = urllib.error.HTTPError(PROJECT.latest_release_api, status, "", {}, None)
+                gc.collect()        # what other tests left to the collector is not counted here
+                with self.subTest(status=status), warnings.catch_warnings(record=True) as seen:
+                    warnings.simplefilter("always")
+                    with mock.patch.object(updates, "_get", side_effect=error), \
+                            self.assertRaises(updates.UpdateError):
+                        call()
+                    self.assertTrue(error.fp.closed)
+                    del error
+                    gc.collect()
+                # only this answer's: in a whole suite the collector may still find
+                # another test's socket in between
+                self.assertEqual([str(w.message) for w in seen if issubclass(w.category, ResourceWarning)
+                                  and "HTTPError" in str(w.message)], [])
 
     def test_transport_failures_have_no_response(self):
         for error in (urllib.error.URLError("DNS"), urllib.error.URLError("TLS"), TimeoutError()):

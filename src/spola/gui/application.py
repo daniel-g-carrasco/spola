@@ -524,7 +524,8 @@ class SpolaApp(Adw.Application):
             waited = [0]
 
             def open_dialog():           # waits for a pair with something to show, then opens the dialog
-                from .window import RenameDialog, ResolveAllDialog
+                from .conflicts_dialog import ResolveAllDialog
+                from .rename_dialog import RenameDialog
                 for pair in self.engine.cfg.pairs:
                     rt = self.engine.runtime[pair.id]
                     if rt.run is None and dialog == "resolve-all" and rt.conflicts:
@@ -601,13 +602,23 @@ class SpolaApp(Adw.Application):
         if WINDOWS or self.engine is None:
             return
         if self.engine.cfg.tray_icon and self.tray is None:
-            self.tray = TrayIcon(APP_ID, APP_NAME, on_activate=self.activate, icon_theme_path=self._icon_path)
+            self.tray = TrayIcon(APP_ID, APP_NAME, on_activate=self._from_tray, icon_theme_path=self._icon_path)
             self.tray.start(self.get_dbus_connection())
             self._last_summary = ""
             self._refresh_tray()
         elif not self.engine.cfg.tray_icon and self.tray is not None:
             self.tray.stop()
             self.tray = None
+
+    def _from_tray(self) -> None:
+        """A click on the tray icon: the window in front. On Wayland it
+        comes forward only with the activation token the panel gave for the
+        click (tray.take_activation_token); without one the compositor may
+        leave it where it is (Umbriel does, by default)."""
+        token = self.tray.take_activation_token() if self.tray is not None else ""
+        if token:
+            self._window().set_startup_id(token)
+        self.activate()
 
     def _refresh_tray(self) -> None:
         if self.tray is None or self.engine is None:

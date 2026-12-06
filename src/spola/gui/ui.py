@@ -10,16 +10,32 @@ from pathlib import Path
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from spola import APP_ID  # noqa: E402
-from spola.app import conflicts  # noqa: E402
+from spola import APP_ID, WINDOWS  # noqa: E402
+from spola.app import conflicts, koofr_api  # noqa: E402
 from spola.core import places  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.i18n import _, ngettext  # noqa: E402
 from spola.app.paths import nearest_folder  # noqa: E402
 from spola.core.progress import progress_fraction, progress_text, time_left  # noqa: E402,F401 (used by the window and the tray)
 from spola.app.rclone import Result, describe  # noqa: E402
+
+PREVIEW_LIMIT = 300
+
+
+def header_bar(close: bool = True, page: bool = False) -> Adw.HeaderBar:
+    """Every header bar of Spola is made here. A dialog's has its close
+    button, or none (`close` False) when Cancel and a button that confirms
+    are the only ways out. A page of the main window (`page`) has the
+    window's buttons; on Windows it is a toolbar under the system title
+    bar, which has them (tests/test_header_bars.py keeps every header bar
+    coming from here)."""
+    if not close or (page and WINDOWS):
+        return Adw.HeaderBar(show_start_title_buttons=False, show_end_title_buttons=False)
+    return Adw.HeaderBar()
+
 
 STATUS_ICONS = {
     Status.OK: "-synced-symbolic",
@@ -299,3 +315,28 @@ def window_colours(widget) -> tuple[tuple[int, int, int], tuple[int, int, int]] 
     fore = tuple(t * text.alpha + b * (1 - text.alpha)
                  for t, b in zip((text.red, text.green, text.blue), back, strict=True))
     return tuple(round(c * 255) for c in back), tuple(round(c * 255) for c in fore)
+
+
+def tell(toasts: Adw.ToastOverlay, done: str, errors: list[str]) -> None:
+    """The outcome of an action on many files: what was done, the first
+    problem and how many more."""
+    if done:
+        toasts.add_toast(Adw.Toast(title=escape(done), timeout=4))
+    if errors:
+        more = len(errors) - 1
+        text = errors[0] if not more else ngettext("{error} (and {n} more)", "{error} (and {n} more)", more).format(
+            error=errors[0], n=more)
+        toasts.add_toast(Adw.Toast(title=escape(text), timeout=8))
+
+
+def show_in_pair(window, engine: Engine, pair_id: str, path: str, on_koofr: bool) -> None:
+    """A file of a list (a preview's, a verification's): its folder on
+    Koofr's site, or the file in the file manager."""
+    pair = engine.cfg.pair(pair_id)
+    if pair is None:
+        return
+    if on_koofr:
+        url = koofr_api.folder_url(engine.cfg.mount_id, pair.remote, path)
+        Gtk.UriLauncher.new(url).launch(window, None, None, None)
+    else:
+        reveal(window, os.path.join(pair.local, path))

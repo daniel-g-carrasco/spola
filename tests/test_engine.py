@@ -20,6 +20,7 @@ from _setup import rclone_binary
 from gi.repository import GLib
 
 from spola.app import engine as engine_mod
+from spola.app import trash_service
 from spola.app import trash as trash_mod
 from spola.app import koofr_api
 from spola.core import filetree
@@ -1407,8 +1408,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(versions_mod.copy_path(self.engine.paths, kept).read_text(), "old on Koofr")
 
     def test_koofr_trash_read_page_by_page_retried_and_kept_a_while(self):
-        engine_mod.TRASH_RETRY_S = 0
-        self.addCleanup(setattr, engine_mod, "TRASH_RETRY_S", 2)
+        self.enterContext(mock.patch.object(trash_service, "TRASH_RETRY_S", 0))
         entry = lambda i: trash_mod.Entry("m", f"/test/f{i}.txt", 1, 1_800_000_000_000 - i)      # noqa: E731
 
         class Api:
@@ -1444,7 +1444,7 @@ class EngineTest(unittest.TestCase):
         self.assertTrue(spin_until(lambda: last and last[-1][1], 10))
         self.assertEqual(last[-1][:2], (3, True))
         self.assertIn("timed out", last[-1][2])
-        self.assertEqual(api2.calls.count("2"), engine_mod.TRASH_TRIES)
+        self.assertEqual(api2.calls.count("2"), trash_service.TRASH_TRIES)
         # the deletions of one folder, from the same reading
         self.engine.invalidate_trash()
         self.engine.koofr_trash = lambda creds: Api(fail_times=0)

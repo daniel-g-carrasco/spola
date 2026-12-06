@@ -114,6 +114,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.54" date="2026-12-07" type="development">
+      <description>
+        <p>Clicking Spola's icon in the panel brings its window to the front on Wayland. The update window shows the notes of a new version in Italian when the language is Italian. The troubleshooting text hides the home folder in every form. The command line lists what a sync would do as the window does. Inside, the window and the engine are split into smaller files and every dialog has its own tests.</p>
+      </description>
+    </release>
     <release version="0.3.53" date="2026-12-06" type="development">
       <description>
         <p>The rclone that comes with Spola is 1.76.0, which fixes seven security advisories, and Spola now watches rclone's own advisories. The spola command line syncs through the app's engine, with the window's checks: it no longer removes a file with a public link without asking. Renaming the names Koofr refuses and cleaning up cut-short downloads never write outside the paired folder; more folders with keys and credentials cannot be synced; a previous version can be opened twice; the troubleshooting text is safe to paste in a public issue; the update check copes with malformed answers; on Windows saving survives a brief lock.</p>
