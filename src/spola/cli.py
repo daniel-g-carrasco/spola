@@ -76,9 +76,9 @@ def _fail(message: str) -> int:
 
 
 def _credentials(cfg: config.Config, rclone: str, dev_remote: str | None) -> Credentials | None:
-    from spola.app import secrets
     if dev_remote:          # the developer's local folder as Koofr (jobs.dev_remote)
         return Credentials("dev@localhost", "")
+    from spola.app import secrets       # (libsecret: not needed, nor always there, without an account)
     password = secrets.lookup(cfg.user) if cfg.user else None
     return Credentials.from_password(cfg.user, password, rclone) if password else None
 

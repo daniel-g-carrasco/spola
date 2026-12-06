@@ -82,16 +82,20 @@ jobs:
       - name: Every test on a display, and none skipped for want of GTK, a display or rclone
         run: |
           cd tests
-          # the process ends by itself once the result is out: GTK can keep it
-          # alive while it is taken apart (the windows of the dialog tests),
-          # which kept this job waiting two hours on 06/12/2026
+          # the process ends by itself once the result is out (GTK can keep it
+          # alive while it is taken apart), and the output goes to a file, not
+          # to a pipe: on 06/12/2026 a process a test left behind held the pipe
+          # of tee open and the job waited until it was cancelled
+          rc=0
           xvfb-run -a python3 -W default -W "ignore::DeprecationWarning:gi.events" -c '
           import os, sys, unittest
           program = unittest.main(module=None, argv=["unittest", "discover", "-s", ".", "-v"], exit=False)
           sys.stdout.flush(); sys.stderr.flush()
           os._exit(0 if program.result.wasSuccessful() else 1)
-          ' 2>&1 | tee ../gtk-tests.log
-          test "${PIPESTATUS[0]}" -eq 0
+          ' > ../gtk-tests.log 2>&1 || rc=$?
+          cat ../gtk-tests.log
+          echo "processes the tests left behind:"; pgrep -a -u "$(id -u)" python3 || echo "  none"
+          test "$rc" -eq 0
           if grep -E "skipped '(GTK 4 and libadwaita|no display|rclone)" ../gtk-tests.log; then
             echo "these tests were skipped here, where they must run"; exit 1
           fi

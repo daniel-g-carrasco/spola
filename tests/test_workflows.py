@@ -58,7 +58,9 @@ class WorkflowsTest(unittest.TestCase):
         self.assertIn("os._exit(", gtk)                                  # GTK must not keep it alive at the end
         self.assertNotRegex(gtk, r"-m unittest -v test_")              # no list of modules to forget one
         self.assertIn("""grep -E "skipped '(GTK 4 and libadwaita|no display|rclone)" ../gtk-tests.log""", gtk)
-        self.assertIn('test "${PIPESTATUS[0]}" -eq 0', gtk)
+        self.assertIn("> ../gtk-tests.log 2>&1 || rc=$?", gtk)            # a file, not a pipe a leftover can hold
+        self.assertNotIn("| tee", gtk)
+        self.assertIn('test "$rc" -eq 0', gtk)
 
     def test_the_flatpak_container_is_one_image_by_digest(self):
         images = {}
