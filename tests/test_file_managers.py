@@ -14,7 +14,7 @@ if __import__("sys").platform == "win32":
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-import _setup  # noqa: F401
+import _setup
 
 from spola.app import file_managers as fm
 
@@ -62,6 +62,18 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(len(removed), len(written))
         self.assertFalse(fm.installed(self.env))
 
+    @_setup.needs_catalogue
+    def test_the_menus_speak_italian_too(self):
+        (self.home / ".config" / "dolphinrc").parent.mkdir(parents=True, exist_ok=True)
+        (self.home / ".config" / "dolphinrc").write_text("[General]\n")
+        (self.home / ".config" / "Thunar").mkdir()
+        fm._uca_file(self.env).write_text(USER_UCA)
+        fm.install(self.env)
+        self.assertIn("Name[it]=", fm.service_menu_path(self.env).read_text())
+        root = ET.parse(fm._uca_file(self.env)).getroot()
+        names = [n for a in root.findall("action") for n in a.findall("name")]
+        self.assertIn("it", [n.get(fm.XML_LANG) for n in names])
+
     def test_every_file_manager_that_was_used(self):
         (self.home / ".config" / "nemo").mkdir(parents=True)
         (self.home / ".config" / "caja").mkdir()
@@ -81,7 +93,6 @@ class InstallTest(unittest.TestCase):
         self.assertIn(".Sync1.SyncNow %f", text)
         self.assertIn(".Sync1.Share %f", text)
         self.assertIn("Name=Share on Koofr…", text)
-        self.assertIn("Name[it]=", text)
         self.assertEqual(uca_ids(self.env), ["1-1", "spola-sync-now", "spola-open-on-koofr", "spola-share-link", "spola-versions", "spola-deleted"])
         # a newer Spola installs again at start-up: no duplicates
         fm.install(self.env)
@@ -99,8 +110,6 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(kinds["spola-deleted"], {"directories"})                  # on folders only
         self.assertNotIn("directories", kinds["spola-versions"])                   # on files only
         self.assertIn("directories", kinds["spola-sync-now"])
-        names = [n for a in root.findall("action") for n in a.findall("name")]
-        self.assertIn("it", [n.get(fm.XML_LANG) for n in names])
         fm.uninstall(self.env)
         self.assertEqual(uca_ids(self.env), ["1-1"])                 # the user's own action stays
         for name in fm.PYTHON_TARGETS:

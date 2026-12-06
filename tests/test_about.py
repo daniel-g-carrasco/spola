@@ -52,8 +52,8 @@ class AboutTest(unittest.TestCase):
             dialog = window.about_dialog(None, engine, present=False)
             self.assertIsInstance(dialog, Adw.AboutDialog)
             self.assertIn("Spola ", dialog.get_debug_info())
-            self.assertIn("[p1] /h/docs <-> /docs", dialog.get_debug_info())
-            self.assertIn("x***@example.org", dialog.get_debug_info())
+            self.assertIn("[p1] folder-1 (outside ~) <-> folder-1 on Koofr", dialog.get_debug_info())
+            self.assertNotIn("example.org", dialog.get_debug_info())     # no e-mail, not even shortened
             self.assertTrue(spin(lambda: "rclone version" in dialog.get_debug_info()), dialog.get_debug_info())
             self.assertIn("backups: 1 files, 100 B", dialog.get_debug_info())
             self.assertEqual(dialog.get_debug_info_filename(), "spola-debug-info.txt")

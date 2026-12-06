@@ -44,6 +44,12 @@ def progress_text(stats: dict | None, deletes_queued: int = 0) -> tuple[str, flo
     return text, max(0.0, min(1.0, fraction))
 
 
+def progress_fraction(stats: dict | None, deletes_queued: int = 0) -> float | None:
+    """The fraction of progress_text alone: the bars of the window and the
+    tray, and status.json for the shell's widgets, all move the same way."""
+    return progress_text(stats, deletes_queued)[1]
+
+
 def time_left(seconds) -> str:
     """rclone's estimate, said the way people say it."""
     try:

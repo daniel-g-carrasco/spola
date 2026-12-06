@@ -64,6 +64,13 @@ class TrashTest(unittest.TestCase):
         self.assertEqual(len(trash.read(api, "m", "/data/a", since=8_000_000)), 7)
         self.assertEqual(trash.read(api, "m", "/DATA/A/sub", since=8_000_000)[0].mount_id, "m")   # Koofr ignores case
 
+    def test_the_deletions_of_one_folder_out_of_the_whole_account(self):
+        # what the window lists, from the trash read for the whole account
+        account = self.old + self.big + self.other + [Entry("another-mount", "/data/a/y.txt", 1, 9_000_050)]
+        self.assertEqual([[e.path for e in d.entries] for d in trash.folder_deletions(account, "m", "/data/a")],
+                         [[e.path for e in d.entries] for d in trash.deletions(self.old + self.big)])
+        self.assertEqual(trash.folder_deletions(account, "m", "/nothing"), [])
+
     def test_only_the_chosen_deletion_comes_back_and_leftovers_are_asked_again(self):
         trash.BATCH = 2
         self.addCleanup(setattr, trash, "BATCH", 500)

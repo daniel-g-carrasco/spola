@@ -16,13 +16,12 @@ import re
 import shutil
 import stat
 import subprocess
-import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from spola.core.filters import Filters
-from spola.data import listings
+from spola.data import atomic, listings
 from . import versions
 from .config import Config, Pair
 from .storage import Paths
@@ -31,7 +30,7 @@ from .preflight import (CaseRename, News, Problem, Refused, case_renames as find
                         refused_paths, successor)
 from spola.i18n import _, translation_for
 from .koofr_api import user_agent
-from .log import complain
+from .log import complain, note
 from .rclone import (DEFAULT_FILTERS, BisyncRequest, Mode, allowed_changes, conflict_suffix, default_excluded,
                      effective_max_delete, exclude_lines, no_window, remote_spec, reserved_exclude_lines,
                      windows_reserved_names_matter)
@@ -228,21 +227,10 @@ def write_filters(paths: Paths, pair: Pair, text: str) -> bool:
         text += "\n"
     if text == read_filters(paths, pair):
         return False
-    path = paths.filters_file(pair.id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".filters-", suffix=".txt", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:     # line ends as ensure_filters writes them
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    # line ends as ensure_filters writes them (a text file: "\r\n" on Windows): bisync
+    # compares the file's checksum, and a mere change of line ends would ask for a new
+    # first alignment
+    atomic.write_bytes(paths.filters_file(pair.id), text.replace("\n", os.linesep).encode("utf-8"))
     return True
 
 
@@ -261,11 +249,24 @@ def local_files(root: str, skip=default_excluded) -> set[str]:
     return found
 
 
+def dev_remote() -> str | None:
+    """The developer aid, read here only: with SPOLA_DEV_REMOTE set to a
+    local folder, it stands in for Koofr (remote_root), so every flow of the
+    app can be tried without an account. Never set in the Flatpak."""
+    return os.environ.get("SPOLA_DEV_REMOTE") or None
+
+
+def remote_root(pair: Pair, dev_remote: str | None = None) -> str:
+    """The pair's Koofr folder as rclone names it ('koofr:data/work'), or,
+    with `dev_remote` (dev_remote()), the local folder standing in for it."""
+    return os.path.join(dev_remote, pair.remote.lstrip("/")) if dev_remote else remote_spec(pair.remote)
+
+
 def files_on_koofr(rclone: str, env: dict, paths: Paths, pair: Pair,
                    path2_override: str | None = None) -> set[str] | None:
     """Every file of the pair's Koofr folder (its filters applied), or None
     when Koofr could not be read."""
-    root = path2_override or remote_spec(pair.remote)
+    root = path2_override or remote_root(pair)
     try:
         done = subprocess.run([rclone, "lsf", "-R", "--files-only", "--filter-from", str(paths.filters_file(pair.id)),
                                root, "--config", str(paths.rclone_config), "--color", "NEVER"],
@@ -278,7 +279,7 @@ def files_on_koofr(rclone: str, env: dict, paths: Paths, pair: Pair,
 def koofr_folder_exists(rclone: str, env: dict, paths: Paths, pair: Pair,
                         path2_override: str | None = None) -> bool | None:
     """Is the pair's folder still on Koofr? None when Koofr could not be asked."""
-    root = path2_override or remote_spec(pair.remote)
+    root = path2_override or remote_root(pair)
     try:
         done = subprocess.run([rclone, "lsjson", "--stat", root, "--config", str(paths.rclone_config),
                                "--color", "NEVER"], env=env, capture_output=True, text=True, encoding="utf-8",
@@ -292,7 +293,7 @@ def koofr_folder_exists(rclone: str, env: dict, paths: Paths, pair: Pair,
 
 def make_koofr_folder(rclone: str, env: dict, paths: Paths, pair: Pair, path2_override: str | None = None) -> str:
     """The pair's folder made again on Koofr, empty: '' or what went wrong."""
-    root = path2_override or remote_spec(pair.remote)
+    root = path2_override or remote_root(pair)
     try:
         done = subprocess.run([rclone, "mkdir", root, "--config", str(paths.rclone_config), "--color", "NEVER"],
                               env=env, capture_output=True, text=True, encoding="utf-8", timeout=120, **no_window())
@@ -389,7 +390,7 @@ def prepare(cfg: Config, pair: Pair, paths: Paths, mode: Mode = Mode.SYNC,
         tmp.write_text(lines, encoding="utf-8", newline="\n")
         tmp.replace(exclude_file)
 
-    path2 = path2_override or remote_spec(pair.remote)
+    path2 = path2_override or remote_root(pair)
     request = BisyncRequest(
         path1=pair.local,
         path2=path2,
@@ -562,7 +563,7 @@ def rename_on_koofr(rclone: str, env: dict, cfg: Config, pair: Pair, paths: Path
     next. '' when done, else what went wrong. A folder that cannot be moved
     (something is where it goes, Koofr refuses) is left to bisync: the
     check on the public links comes after, and sees what was not moved."""
-    root = path2_override or remote_spec(pair.remote)
+    root = path2_override or remote_root(pair)
     common = ["--config", str(paths.rclone_config), "--color", "NEVER"]
     if cfg.instance_id:
         common += ["--user-agent", user_agent(cfg.instance_id)]     # Spola's own change, for the feed
@@ -635,12 +636,21 @@ RCLONE_PARTIAL = re.compile(r"\.[0-9a-f]{8}\.partial$")
 PARTIAL_MAX_AGE_S = 86400
 
 
-def remove_stale_partials(root: str, skip=default_excluded, now: float | None = None) -> int:
+def remove_stale_partials(pair: Pair, skip=default_excluded, now: float | None = None) -> int:
     """rclone's fragments under the pair's folder older than a day (one of a
-    download in progress is younger), removed; returns how many. Only that
+    download in progress is younger), removed; returns how many. Only in the
+    very folder paired (check_root_identity, as before a run: another drive
+    mounted in its place, a folder recreated, is left alone), only that
     exact form of name, only plain files, only in the folders rclone writes
     to: not in the excluded ones (`skip`: the pair's exclusions,
-    excluded_for), links or junctions."""
+    excluded_for), links or junctions. Each one removed is noted in the log.
+
+    Removed, not kept aside like a replaced file: a fragment is half of a
+    download rclone abandoned, not a version of anything, and among the
+    versions it would be a broken file taking room for the whole retention."""
+    if check_root_identity(pair):
+        return 0                        # the run says why; nothing deleted meanwhile
+    root = pair.local
     now = time.time() if now is None else now
     removed = 0
     for dirpath, dirnames, filenames in os.walk(root):
@@ -659,6 +669,7 @@ def remove_stale_partials(root: str, skip=default_excluded, now: float | None = 
                 if stat.S_ISREG(st.st_mode) and now - st.st_mtime > PARTIAL_MAX_AGE_S:
                     os.remove(path)
                     removed += 1
+                    note(f"removed rclone's leftover of a download cut short in {pair.name}: {rel_dir}{name}")
             except OSError:
                 pass
     return removed
@@ -692,7 +703,6 @@ def prune_backups(paths: Paths, pair_id: str, days: int, now: float | None = Non
 
 
 RUN_NAME = versions.RUN_NAME
-_run_time = versions.run_time
 
 
 # -- the listings kept after a successful run ----------------------------------
@@ -729,7 +739,7 @@ def keep_listings(paths: Paths, pair_id: str, now: float | None = None) -> Path 
     if folder.exists():
         shutil.rmtree(folder)
     os.replace(tmp, folder)
-    for old in sorted(d for d in kept.iterdir() if d.is_dir() and _run_time(d.name) is not None)[:-KEPT_LISTINGS]:
+    for old in sorted(d for d in kept.iterdir() if d.is_dir() and versions.run_time(d.name) is not None)[:-KEPT_LISTINGS]:
         shutil.rmtree(old, ignore_errors=True)
     return folder
 
@@ -740,7 +750,7 @@ def kept_listings(paths: Paths, pair_id: str) -> list[tuple[str, float]]:
     found = []
     if kept.is_dir():
         for d in kept.iterdir():
-            stamp = _run_time(d.name)
+            stamp = versions.run_time(d.name)
             if stamp is not None and d.is_dir() and len(list(d.glob("*.lst"))) == 2:
                 found.append((d.name, stamp))
     return sorted(found, key=lambda item: item[1], reverse=True)
@@ -750,7 +760,7 @@ def restore_listings(paths: Paths, pair_id: str, name: str) -> None:
     """The kept copy `name` made the current listings: what is in the
     workdir now (listings, their -old and -err leftovers, bisync's lock)
     goes aside into kept/replaced-<time>/ first."""
-    if _run_time(name) is None:
+    if versions.run_time(name) is None:
         raise ValueError(f"not a kept copy: {name!r}")
     workdir = paths.workdir(pair_id)
     source = workdir / "kept" / name

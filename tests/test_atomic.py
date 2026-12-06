@@ -78,6 +78,42 @@ class AtomicWrites(unittest.TestCase):
         self.assertEqual(atomic.read_json(self.file), ({"name": "new"}, None))
         self.assertEqual(atomic.read_json(backup), ({"name": "old"}, None))
 
+    def test_a_file_the_reader_refuses_does_not_take_the_place_of_the_readable_backup(self):
+        backup = self.dir / "work.json.bak"
+        seen = []
+
+        def readable(copy: Path) -> bool:
+            seen.append(copy)
+            try:
+                atomic.read_json(copy)
+            except ValueError:
+                return False
+            return True
+
+        atomic.write_json(self.file, {"name": "second"}, backup_ok=readable)
+        self.assertEqual(atomic.read_json(backup), ({"name": "old"}, None))     # accepted: it is the backup now
+        self.file.write_text('{"name": "sec', encoding="utf-8")                # damaged by something else
+        atomic.write_json(self.file, {"name": "third"}, backup_ok=readable)
+        self.assertEqual(atomic.read_json(self.file), ({"name": "third"}, None))
+        self.assertEqual(atomic.read_json(backup), ({"name": "old"}, None))     # refused: the last readable one stays
+        self.assertEqual(self.left(), ["work.json", "work.json.bak"])
+        self.assertEqual(len(seen), 2)
+        self.assertNotIn(self.file, seen)       # the reader is given a copy, never the file being replaced
+        self.assertNotIn(backup, seen)
+
+    def test_a_reader_that_raises_stops_the_save_and_leaves_both_files(self):
+        atomic.write_json(self.file, {"name": "second"})
+        second = self.file.read_bytes()
+
+        def newer_format(copy: Path) -> bool:
+            raise ValueError("written by a newer version")
+
+        with self.assertRaises(ValueError):
+            atomic.write_json(self.file, {"name": "third"}, backup_ok=newer_format)
+        self.assertEqual(self.file.read_bytes(), second)
+        self.assertEqual(atomic.read_json(self.dir / "work.json.bak"), ({"name": "old"}, None))
+        self.assertEqual(self.left(), ["work.json", "work.json.bak"])
+
     def test_the_indent_is_the_callers(self):
         atomic.write_json(self.file, {"a": {"b": 1}}, indent=2)
         self.assertEqual(self.file.read_bytes(), b'{\n  "a": {\n    "b": 1\n  }\n}\n')

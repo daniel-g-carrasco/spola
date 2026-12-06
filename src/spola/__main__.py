@@ -16,7 +16,9 @@ def main() -> int:
         import faulthandler
         _stacks = open(os.environ["SPOLA_DEV_STACKS"], "w")
         faulthandler.dump_traceback_later(30, repeat=True, file=_stacks)
-    i18n.setup(TEXTDOMAIN, PACKAGE_DIR.parent.parent)
+    # before GTK is imported: on Windows GTK's own texts and the child
+    # processes then read the language of Spola's catalogue (i18n.setup)
+    i18n.setup(TEXTDOMAIN, PACKAGE_DIR.parent.parent, toolkit=True)
     from spola.app import log
     log.setup(SLUG)
     from .cli import COMMANDS

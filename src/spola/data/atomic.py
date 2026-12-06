@@ -20,6 +20,8 @@ import os
 import shutil
 import tempfile
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 REPLACE_WAITS = (0.05, 0.1, 0.2, 0.4)      # seconds between tries: under a second in all
@@ -40,11 +42,14 @@ def replace_patiently(tmp: str | os.PathLike, path: str | os.PathLike) -> None:
     os.replace(tmp, path)
 
 
-def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, backup_optional: bool = False) -> None:
+def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, backup_optional: bool = False, *,
+               backup_ok: Callable[[Path], bool] | None = None) -> None:
     """`data` as JSON in `path`, whole or not at all; the file as it was
     stays as <name>.bak (keep_backup). `backup_optional`: a backup that
     cannot be made does not stop the write (the settings: saving matters
-    more than the copy of the save before)."""
+    more than the copy of the save before). `backup_ok`: the old file
+    becomes the backup only when the caller's reader accepts a copy of it,
+    so a damaged file never replaces the last readable backup."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -59,7 +64,11 @@ def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, back
             try:
                 # a backup that is the file itself (a hard link left by a save that stopped
                 # half way) holds what it must already: Windows refuses to copy a file on itself
-                if not (backup.exists() and os.path.samefile(path, backup)):
+                if backup_ok is not None:
+                    with staged_bytes(backup, path.read_bytes()) as staged:
+                        if backup_ok(staged):
+                            replace_patiently(staged, backup)
+                elif not (backup.exists() and os.path.samefile(path, backup)):
                     shutil.copy2(path, backup)
             except shutil.SameFileError:
                 pass
@@ -73,10 +82,9 @@ def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, back
         raise
 
 
-def write_bytes(path: Path, data: bytes) -> None:
-    """A file written whole or not at all (a temporary file in the folder,
-    then renamed over the target). An old file of the same name is
-    replaced, so the caller asks first."""
+@contextmanager
+def staged_bytes(path: Path, data: bytes) -> Iterator[Path]:
+    """Yield a flushed temporary file beside path and clean it up on exit."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -85,11 +93,15 @@ def write_bytes(path: Path, data: bytes) -> None:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
+        yield Path(tmp)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def write_bytes(path: Path, data: bytes) -> None:
+    """Write a file whole or not at all, replacing an old file of the same name."""
+    with staged_bytes(path, data) as tmp:
         replace_patiently(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
 
 
 def read_json(path: Path) -> tuple[object, str | None]:

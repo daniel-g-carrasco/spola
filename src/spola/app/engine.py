@@ -54,7 +54,7 @@ from .storage import Paths
 from .rclone import (MODIFY_WINDOW_NS, Event, Kind, Mode, Outcome, Result, bisync_args, confirmed_max_changes,
                      plain_reason,
                      confirmed_max_delete, summarize as rclone_summarize, describe,
-                     find_rclone, fold_case_renames, koofr_env, no_window, relative_path, remote_spec)
+                     find_rclone, fold_case_renames, koofr_env, no_window, relative_path)
 from spola.core.states import PathStates, ancestors_and_self
 from .runner import BisyncRun, PairBusy
 from .watcher import TreeWatcher
@@ -348,7 +348,10 @@ class Engine(GObject.Object):
         self.rclone = find_rclone()
         # Developer aid: the "Koofr" side becomes a local folder, so every flow
         # of the app can be tried without an account. Never set in the Flatpak.
-        self.dev_remote = os.environ.get("SPOLA_DEV_REMOTE") or None
+        self.dev_remote = jobs.dev_remote()
+        # the folder monitors (TreeWatcher): off for the command line, which
+        # runs what it was asked for and ends
+        self.watch_folders = True
         self._conflict_name = conflict_name_pattern()
         # where the version not kept goes when a conflict is resolved: None
         # keeps it among the copies of the folder (versions.py), with its
@@ -579,7 +582,7 @@ class Engine(GObject.Object):
         # rclone's fragments of downloads cut short (a crash, a kill), a day old
         for pair in list(self.cfg.pairs):
             try:
-                jobs.remove_stale_partials(pair.local, jobs.excluded_for(self.paths, pair))
+                jobs.remove_stale_partials(pair, jobs.excluded_for(self.paths, pair))
             except Exception as e:      # said; tried again tomorrow
                 complain(f"removing rclone's leftovers in {pair.name}", e)
         return True
@@ -1047,7 +1050,7 @@ class Engine(GObject.Object):
         rt.tried_listings.add(name)
         rt.gone, rt.preview = "", None
         self._set_status(pair, rt, Status.PENDING, _("Syncing from the state known at {time}").format(
-            time=time.strftime("%H:%M", time.localtime(jobs._run_time(name) or 0))))
+            time=time.strftime("%H:%M", time.localtime(versions_mod.run_time(name) or 0))))
         self.request_sync(pair_id, "manual")
         return True
 
@@ -1389,21 +1392,6 @@ class Engine(GObject.Object):
             GLib.idle_add(finished, error)
         threading.Thread(target=work, name="koofr-trash", daemon=True).start()
 
-    def trash_deletions(self, pair_id: str, done: Callable[[list, str], None]) -> None:
-        """What was deleted on Koofr in this folder and is in the trash, as
-        deletions (trash.Deletion, newest first), once the trash is read."""
-        pair = self.cfg.pair(pair_id)
-        if pair is None or self.creds is None:
-            GLib.idle_add(lambda: done([], _("Sign in to Koofr first.")) and False)
-            return
-        mount_id, root = self.cfg.mount_id, pair.remote
-
-        def listener(entries, finished, error):
-            if finished:
-                mine = [e for e in entries if e.mount_id == mount_id and trash_mod.under(e.path, root)]
-                done(trash_mod.deletions(mine), error)
-        self.trash_entries(listener)
-
     def restore_from_trash(self, pair_id: str, entries: list, progress: Callable[[int, int], None],
                            done: Callable[[trash_mod.Result | None, int, str], None]) -> bool:
         """Bring back from Koofr's trash the chosen files of this folder, with
@@ -1427,7 +1415,7 @@ class Engine(GObject.Object):
         rt.preview = None
         self._set_status(pair, rt, Status.SYNCING, _("Restoring from Koofr's trash…"))
         api, creds, paths, rclone = self.koofr_trash(self.creds), self.creds, self.paths, self.rclone
-        override = os.path.join(self.dev_remote, pair.remote.lstrip("/")) if self.dev_remote else None
+        koofr_root = jobs.remote_root(pair, self.dev_remote)
         root = pair.remote.rstrip("/")
         cancelled = threading.Event()
         rt.restore_cancel = cancelled
@@ -1442,7 +1430,7 @@ class Engine(GObject.Object):
             try:
                 result = trash_mod.restore(api, entries, tell, cancelled.is_set)
                 if not result.cancelled and pair.initialized:
-                    reuploads = self._after_restore(pair, root, entries, rclone, creds, paths, override)
+                    reuploads = self._after_restore(pair, root, entries, rclone, creds, paths, koofr_root)
             except Exception as e:      # shown to the user
                 result, error = None, str(e)
             GLib.idle_add(lambda: self._restore_done(pair_id, result, reuploads, error, done) and False)
@@ -1461,7 +1449,7 @@ class Engine(GObject.Object):
             self._set_status(pair, rt, Status.SYNCING, message)
 
     def _after_restore(self, pair: Pair, root: str, entries: list, rclone: str, creds: Credentials,
-                       paths: Paths, override: str | None) -> int:
+                       paths: Paths, remote: str) -> int:
         """(In the restore's thread.) Empty folders made again, dates set for
         the upload that puts them back: how many files will go up again."""
         workdir = paths.workdir(pair.id)
@@ -1470,7 +1458,6 @@ class Engine(GObject.Object):
             return 0
         before = {e.path: e for e in listings.load(workdir, 2) or []}
         here = {e.path: e for e in listings.load(workdir, 1) or []}
-        remote = override or remote_spec(pair.remote)
         env = koofr_env(creds.user, creds.obscured)
         listed = subprocess.run([rclone, "lsjson", "-R", "--hash", remote, "--config", str(paths.rclone_config),
                                  "--checkers", "16"], env=env, capture_output=True, text=True, timeout=3600,
@@ -1538,12 +1525,12 @@ class Engine(GObject.Object):
             return
         self._set_gone(pair.id, "koofr-empty")          # until Koofr answers
         rclone, creds, paths = self.rclone, self.creds, self.paths
-        override = os.path.join(self.dev_remote, pair.remote.lstrip("/")) if self.dev_remote else None
+        koofr_root = jobs.remote_root(pair, self.dev_remote)
         if rclone is None or creds is None:
             return
 
         def work():
-            exists = jobs.koofr_folder_exists(rclone, koofr_env(creds.user, creds.obscured), paths, pair, override)
+            exists = jobs.koofr_folder_exists(rclone, koofr_env(creds.user, creds.obscured), paths, pair, koofr_root)
             if exists is False:
                 GLib.idle_add(lambda: self._set_gone(pair.id, "koofr-gone", tell=False) and False)
         threading.Thread(target=work, name=f"gone-{pair.id}", daemon=True).start()
@@ -1566,10 +1553,10 @@ class Engine(GObject.Object):
             GLib.idle_add(lambda: done(_("Sign in to Koofr first.")) and False)
             return
         rclone, creds, paths = self.rclone, self.creds, self.paths
-        override = os.path.join(self.dev_remote, pair.remote.lstrip("/")) if self.dev_remote else None
+        koofr_root = jobs.remote_root(pair, self.dev_remote)
 
         def work():
-            error = jobs.make_koofr_folder(rclone, koofr_env(creds.user, creds.obscured), paths, pair, override)
+            error = jobs.make_koofr_folder(rclone, koofr_env(creds.user, creds.obscured), paths, pair, koofr_root)
 
             def finished():
                 if not error:
@@ -1659,11 +1646,17 @@ class Engine(GObject.Object):
         if pair is None or rt is None:
             return 0, []
         self._check_not_syncing(rt)
+        from .preflight import check_write_target
         done: set[str] = set()
         errors: list[str] = []
         for old, new in renames:
             src, dst = os.path.join(pair.local, old), os.path.join(pair.local, new)
-            if not os.path.lexists(src):
+            # the folder, or one on the way, replaced since the list was made
+            # (a link, another drive): nothing renamed outside the pair
+            problems = check_write_target(pair, old) or check_write_target(pair, new)
+            if problems:
+                errors.append(problems[0].message)
+            elif not os.path.lexists(src):
                 errors.append(_("“{name}” is no longer there.").format(name=old))
             elif os.path.lexists(dst):
                 errors.append(_("A file named “{name}” exists now: rename it first.").format(name=new))
@@ -1860,7 +1853,7 @@ class Engine(GObject.Object):
             self._set_status(pair, rt, Status.SYNCING, _("Preparing…"))
         else:
             self.emit("pair-changed", pair.id)
-        override = os.path.join(self.dev_remote, pair.remote.lstrip("/")) if self.dev_remote else None
+        koofr_root = jobs.remote_root(pair, self.dev_remote)
         cfg, paths, rclone, creds = self.cfg, self.paths, self.rclone, self.creds
         # an automatic run waits for the files being written, but not for ever
         wait = (task.reason not in ("manual", "confirmed", "preview", "verify") and not task.dry_run
@@ -1874,11 +1867,11 @@ class Engine(GObject.Object):
             free = busy = changes = damaged = links = None
             self._outwait_bisync_lock(pair, rt, task)
             try:
-                if override:
-                    os.makedirs(override, exist_ok=True)
+                if self.dev_remote:
+                    os.makedirs(koofr_root, exist_ok=True)
                 env = koofr_env(creds.user, creds.obscured)
-                job = jobs.prepare(cfg, pair, paths, task.mode, task.dry_run, task.force, path2_override=override,
-                                   koofr_files=lambda: jobs.files_on_koofr(rclone, env, paths, pair, override),
+                job = jobs.prepare(cfg, pair, paths, task.mode, task.dry_run, task.force, path2_override=koofr_root,
+                                   koofr_files=lambda: jobs.files_on_koofr(rclone, env, paths, pair, koofr_root),
                                    wait_for_writes=wait, max_delete=task.max_delete, max_changes=task.max_changes)
                 job.request.gentle = time.monotonic() < rt.gentle_until
                 if task.mode is Mode.CHECK:
@@ -1894,7 +1887,7 @@ class Engine(GObject.Object):
                     task.case_renames, found = jobs.renames_here(paths, pair)
                     if task.case_renames and not task.dry_run and not task.cancelled:
                         moved: list = []
-                        problem = jobs.rename_on_koofr(rclone, env, cfg, pair, paths, task.case_renames, override,
+                        problem = jobs.rename_on_koofr(rclone, env, cfg, pair, paths, task.case_renames, koofr_root,
                                                        moved)
                         jobs.record_moves(paths, pair, moved)
                         if problem:
@@ -1916,7 +1909,7 @@ class Engine(GObject.Object):
                             if not task.dry_run and any(risk.id not in task.links_ok for risk in task.links_at_risk):
                                 raise jobs.LinksAtRisk(task.links_at_risk)
                 if task.dry_run and task.mode is not Mode.CHECK:
-                    free = free_space(rclone, paths, creds, override)
+                    free = free_space(rclone, paths, creds, self.dev_remote)
                     task.bases = jobs.listed_files(paths, pair)
                     if task.bases is not None:
                         task.base_counts = tuple(filetree.folder_counts(side) for side in task.bases)
@@ -2176,13 +2169,9 @@ class Engine(GObject.Object):
             rt.transferring = list(ev.stats.get("transferring") or [])
             self.emit("pair-changed", pair_id)
         elif ev.kind is Kind.QUEUE and ev.path:
-            rel = relative_path(ev.path, list(rt.run_roots))
-            rt.states.syncing.add(rel)
-            self.emit("paths-changed", pair_id, ancestors_and_self(rel))
+            self.emit("paths-changed", pair_id, rt.states.mark_syncing(relative_path(ev.path, list(rt.run_roots))))
         elif ev.kind is Kind.ERROR and ev.path:
-            rel = relative_path(ev.path, list(rt.run_roots))
-            rt.states.errors.add(rel)
-            self.emit("paths-changed", pair_id, ancestors_and_self(rel))
+            self.emit("paths-changed", pair_id, rt.states.mark_error(relative_path(ev.path, list(rt.run_roots))))
         elif ev.kind is Kind.COPIED and ev.path:
             self.emit("path-copied", pair_id, relative_path(ev.path, roots))
         return False
@@ -2267,11 +2256,8 @@ class Engine(GObject.Object):
                              task.mode is Mode.RESYNC or rt.ran_resync)
             rt.backup_run = ""
         outcome.plan.refused = [r.path for r in rt.pending_refused]
-        if rt.states.syncing or outcome.plan.error_paths:
-            rt.states.syncing = set()
-            rt.states.errors = {p for p in outcome.plan.error_paths}
-            if outcome.result is not Result.OK:
-                self.emit("root-changed", pair.id)
+        if rt.states.run_ended(outcome.plan.error_paths) and outcome.result is not Result.OK:
+            self.emit("root-changed", pair.id)
         if task.dry_run:
             return          # a preview decides nothing (its dialog has the outcome)
         rt.last_outcome = outcome
@@ -2460,7 +2446,8 @@ class Engine(GObject.Object):
     # -- local changes, periodic checks, conditions --------------------------------
 
     def _start_watcher(self, pair: Pair, rt: PairRuntime) -> None:
-        if rt.watcher or not pair.initialized or pair.paused or not os.path.isdir(pair.local):
+        if (not self.watch_folders or rt.watcher or not pair.initialized or pair.paused
+                or not os.path.isdir(pair.local)):
             return
         # what the pair's filters leave out is not watched: the same answer
         # the scan of the names Koofr refuses and the states get (jobs.excluded_for)

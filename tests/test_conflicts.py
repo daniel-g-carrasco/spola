@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import _setup  # noqa: F401
+import _setup
 
 from spola.app.conflicts import ResolveError, decide, difference, group, resolve
 from spola.app.config import Pair
@@ -37,6 +37,7 @@ class ConflictsTest(unittest.TestCase):
         # with "/", as rclone's listings name the files on every system
         return sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file())
 
+    @_setup.needs_catalogue
     def test_grouping(self):
         paths = [
             self.write("a/doc.conflict-local-2026-10-10-1.odt", "L"),

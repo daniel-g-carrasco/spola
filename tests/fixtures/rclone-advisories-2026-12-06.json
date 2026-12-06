@@ -1,0 +1,920 @@
+[
+ {
+  "ghsa_id": "GHSA-hwj7-wp9g-wrv9",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-11-06T16:38:48Z",
+  "withdrawn_at": null,
+  "summary": "Rclone --htpasswd leaks valid usernames through a bcrypt timing oracle",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.56.0, <= 1.75.2",
+    "patched_versions": "1.76.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-f8p4-8g4j-q3m2",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-11-06T16:38:54Z",
+  "withdrawn_at": null,
+  "summary": "Unauthenticated oversized RC JSON requests exhaust server memory before authorization",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "actions",
+     "name": "rclone/rclone"
+    },
+    "vulnerable_version_range": ">=1.46.0, <= 1.75.2",
+    "patched_versions": "1.76.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-3xpx-hjg2-vrjh",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-11-06T16:38:58Z",
+  "withdrawn_at": null,
+  "summary": "rclone Ulozto backend leaks auth tokens (X-Auth-Token, X-User-Token) on redirect via wrong client",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "< 1.76.0",
+    "patched_versions": "1.76.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-35g6-9fjv-rmx5",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:33Z",
+  "withdrawn_at": null,
+  "summary": "serve s3 --auth-proxy: multipart upload operations are not scoped to the authenticated tenant",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">=v1.68.0 <= 1.75.1",
+    "patched_versions": "v1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-vmgx-g9c5-669p",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-11-06T16:39:01Z",
+  "withdrawn_at": null,
+  "summary": "serve sftp/ftp/http/webdav: auth-proxy revocation never takes effect on a cached answer",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "< 1.76.0",
+    "patched_versions": "1.76.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-66qv-66mg-9h74",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-11-06T16:39:04Z",
+  "withdrawn_at": null,
+  "summary": "serve sftp: auth-proxy cache key omits the credential kind, letting a public key be replayed as a password",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.51.0, <= 1.76.0",
+    "patched_versions": "v1.76.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-m97j-7x65-wh93",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-11-06T16:39:07Z",
+  "withdrawn_at": null,
+  "summary": "rclone swift, netstorage and seafile backends leak credentials on cross-host or HTTPS-to-HTTP redirects",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "< 1.76.0",
+    "patched_versions": "1.76.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-qjw8-8hmp-c3m6",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:25Z",
+  "withdrawn_at": null,
+  "summary": "rclone serve s3 multipart accounting overflow bypasses the reorder-memory limit",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.75.0",
+    "patched_versions": "1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-w33h-3qgq-8mv8",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-10-09T10:56:05Z",
+  "withdrawn_at": null,
+  "summary": "rclone stable selfupdate accepts an archive hash from an unsigned clearsign prefix",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.55.0, <= 1.75.1",
+    "patched_versions": "1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-r5wv-vqqh-2r9c",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-11-06T16:39:10Z",
+  "withdrawn_at": null,
+  "summary": "rclone local --links --metadata writes attacker-chosen user.* xattrs outside the destination root via a planted symlink",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.59.0",
+    "patched_versions": "1.76.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-3rqf-7h69-gg5v",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-10-09T10:56:16Z",
+  "withdrawn_at": null,
+  "summary": "rclone WebDAV backend leaks custom credential headers to a different host on redirect",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= v1.56.0, <= v1.75.1",
+    "patched_versions": "v1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-44pm-2q5p-fm63",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:55Z",
+  "withdrawn_at": null,
+  "summary": "Path traversal via an unvalidated `..` in `serve webdav` MKCOL, enabling unauthenticated write above the served root",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.75.1",
+    "patched_versions": "1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-rrwf-2qr6-p832",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-10-09T10:56:00Z",
+  "withdrawn_at": null,
+  "summary": "Global --header values survive a same-port HTTPS-to-HTTP redirect in rclone 1.75.1",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">=1.52.0, <=1.75.1",
+    "patched_versions": "v1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-xqmq-v4wj-rw5m",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:50Z",
+  "withdrawn_at": null,
+  "summary": "--rc-serve scheme-relative named roots can replace http/netstorage authority",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.37, <= 1.74.1",
+    "patched_versions": "1.74.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-w3h7-jxxq-vfrp",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:19Z",
+  "withdrawn_at": null,
+  "summary": "rclone serve s3: a presigned upload URL can read any bucket, high severity",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.68.0, <= 1.75.1",
+    "patched_versions": "1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-gj73-fh6v-92fj",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:44Z",
+  "withdrawn_at": null,
+  "summary": "`serve webdav` skips authentication for every OPTIONS request",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.64.0, <= 1.75.1",
+    "patched_versions": "1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-hvpr-p4pv-4f46",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:38Z",
+  "withdrawn_at": null,
+  "summary": "Missing CSRF check on the pcloud OAuth callback lets a web page hijack the remote",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.52.0, <= 1.75.1",
+    "patched_versions": "v1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-55qp-jrwr-x827",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:13Z",
+  "withdrawn_at": null,
+  "summary": "Incomplete fix of CVE-2026-71313: `translateLink` trims `.rclonelink` off the path *after* the containment check, so a source directory named `...rclonelink` makes rclone chown/utime the parent of the destination",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.75.1",
+    "patched_versions": "1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-gpw7-77cq-9f72",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-10-09T10:55:07Z",
+  "withdrawn_at": null,
+  "summary": "b2: live account token and SSE-C key can leak to `--b2-download-url` hosts on redirect",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= v1.75.0",
+    "patched_versions": "v1.75.2"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-3vxh-3pcx-9m8q",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:00Z",
+  "withdrawn_at": null,
+  "summary": "Multiple backends: names from server/third-party listing responses are not confined to the listed directory",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.75.0",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-p6m2-r3w9-mpxw",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:46Z",
+  "withdrawn_at": null,
+  "summary": "local: crafted Range request against a translated symlink panics (DoS), sibling of the already-fixed #6310",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.75.0",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-xwwr-4h3p-r22c",
+  "severity": "critical",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:20Z",
+  "withdrawn_at": null,
+  "summary": "serve s3: --auth-proxy without --auth-key authenticates nobody - full SigV4 signature bypass",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.68.0, < 1.75.1",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-p6vx-hf7p-98j6",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:31Z",
+  "withdrawn_at": null,
+  "summary": "serve docker: a crafted volume name escapes the base mount directory and mounts onto an arbitrary host path",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.56.0, <= 1.75.0",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-38xv-hf3p-h7mq",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-09-04T17:08:50Z",
+  "withdrawn_at": null,
+  "summary": "Multiple backends: source object names can escape the configured root on upload",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "all versions < fixed",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-66hp-wgxq-6f5q",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:52Z",
+  "withdrawn_at": null,
+  "summary": "archive/zip: Zip Slip via unsanitized zip entry names lets a malicious archive escape its own namespace",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.72.0, < 1.75.1",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-486v-q2wf-fp2r",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:58Z",
+  "withdrawn_at": null,
+  "summary": "http backend forwards custom/auth headers to a different host on redirect",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.49.0, <= 1.75.0",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-f8g7-2xjc-7mfh",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:38Z",
+  "withdrawn_at": null,
+  "summary": "Directory metadata (chmod/chown/chtimes) applied through a planted symlink in rclone local --links escapes the destination",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.75.0",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-2p48-j3qc-rx9f",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:07Z",
+  "withdrawn_at": null,
+  "summary": "S3 multipart declared-length memory exhaustion",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "= v1.75.0",
+    "patched_versions": "v1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-c476-6w5q-jw77",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:25Z",
+  "withdrawn_at": null,
+  "summary": "FTP cross-session auth-proxy backend confusion",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.64.0, <= 1.75.0",
+    "patched_versions": "1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-p569-5gjg-9cmj",
+  "severity": "critical",
+  "state": "published",
+  "published_at": "2026-09-04T17:09:13Z",
+  "withdrawn_at": null,
+  "summary": "RC per-server auth-proxy bypass",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= v1.70.0, <= v1.75.0",
+    "patched_versions": "v1.75.1"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-6jcg-q3wp-x2f4",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:11:06Z",
+  "withdrawn_at": null,
+  "summary": "Malformed SquashFS Images Cause Process Crashes and Persistent CPU Loops in rclone's Archive Backend",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/diskfs/go-diskfs"
+    },
+    "vulnerable_version_range": ">= v1.72.0, <= v1.74.4",
+    "patched_versions": "1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-45pq-889g-fcgh",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-07-31T17:11:14Z",
+  "withdrawn_at": null,
+  "summary": "Incomplete path validation allows backend root escape in serve restic",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.40.0, < 1.75.0",
+    "patched_versions": "1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-7p4m-qxvv-g567",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:11:20Z",
+  "withdrawn_at": null,
+  "summary": "Local Encoding Path Traversal",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= v1.51.0, <= v1.74.4",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-mfvx-7rcj-9m5g",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:11:00Z",
+  "withdrawn_at": null,
+  "summary": "The pprof debug handler is mounted as its own rc-router route (line 130) so it bypasses the fail-closed auth rule inside s.handler, exposing /debug/pprof/cmdline (full argv incl. backend credentials) unauthenticated; plus serveRoot enumerates remote names (residual of CVE-2026-49980)",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.74.4",
+    "patched_versions": "1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-gwfq-86j8-7qhv",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-07-31T17:10:48Z",
+  "withdrawn_at": null,
+  "summary": "Verbose Stack Trace Disclosure in RC API Error Responses",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.74.4",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-3x6r-wxxg-53vv",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:10:36Z",
+  "withdrawn_at": null,
+  "summary": "Infinite Scale TUS Creation Transport Error Causes a Nil-Response Panic",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= v1.74.0",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-xhf4-832v-7xcr",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:10:54Z",
+  "withdrawn_at": null,
+  "summary": "Unbounded HTTP CONNECT Response Headers Can Exhaust rclone Memory",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= v1.74.0",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-8c48-q9wj-3w37",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:10:42Z",
+  "withdrawn_at": null,
+  "summary": "FTP Command Arguments Permit CRLF Injection When Custom Encoding Preserves Newlines",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "v1.74.0-240",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-h4mf-4v27-hggj",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:10:15Z",
+  "withdrawn_at": null,
+  "summary": "WebDAV Credentials Survive a Same-Host HTTPS-to-HTTP Redirect",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= v1.74.0",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-8mxv-9xhp-86h4",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-31T17:10:22Z",
+  "withdrawn_at": null,
+  "summary": "S3 Redirect Sanitization Omits IBM IAM Bearer Tokens and SSE-C Keys",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= v1.74.0",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-2m8m-jhrm-w6j2",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-07-31T17:10:29Z",
+  "withdrawn_at": null,
+  "summary": "PowerShell Smart-Quote Filename Injection Enables SFTP Server-Side Command Execution",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= v1.74.4",
+    "patched_versions": "v1.75.0"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-8v25-v8p6-qf7v",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-08T19:11:16Z",
+  "withdrawn_at": null,
+  "summary": "Path traversal in rclone serve s3 allows reading and overwriting root-level files",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.74.3",
+    "patched_versions": "1.74.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-4vr5-p2gc-h23p",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2026-07-08T19:11:32Z",
+  "withdrawn_at": null,
+  "summary": "rclone archive extract allows escape of the destination root via crafted archive paths",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.74.3",
+    "patched_versions": "1.74.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-fqj9-69pf-6pjg",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-07-08T19:11:45Z",
+  "withdrawn_at": null,
+  "summary": "rclone `serve restic --private-repos` authorization bypass: `..` in the URL path lets an authenticated user read, overwrite and delete other users' repositories",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "self-hosted",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.74.3",
+    "patched_versions": "1.74.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-gx4c-2hqx-cw2r",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-07-08T19:11:52Z",
+  "withdrawn_at": null,
+  "summary": "S3 backend does not strip X-Amz-Security-Token on a same-host HTTPS->HTTP redirect",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.74.3",
+    "patched_versions": "1.74.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-945v-v9p3-v5xw",
+  "severity": "low",
+  "state": "published",
+  "published_at": "2026-07-08T19:11:59Z",
+  "withdrawn_at": null,
+  "summary": "rclone local `--metadata` applies attacker-controlled mode/uid - setuid binary planted from an untrusted remote",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= 1.74.3",
+    "patched_versions": "1.74.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-cf44-9pgv-m4xc",
+  "severity": "high",
+  "state": "published",
+  "published_at": "2026-07-08T19:12:05Z",
+  "withdrawn_at": null,
+  "summary": "Unvalidated symlink target in rclone local `--links` — arbitrary file write from an untrusted remote",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": "<= v1.74.3",
+    "patched_versions": "1.74.4"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-qw24-gh76-8rvv",
+  "severity": "critical",
+  "state": "published",
+  "published_at": "2026-06-05T16:13:28Z",
+  "withdrawn_at": null,
+  "summary": "Unauthenticated command execution in `rclone rcd --rc-serve` via inline remote instantiation",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">=1.46.0, <= 1.74.2",
+    "patched_versions": "1.74.3"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-jfwf-28xr-xw6q",
+  "severity": "critical",
+  "state": "published",
+  "published_at": "2026-04-19T12:17:45Z",
+  "withdrawn_at": null,
+  "summary": "Unauthenticated RC operations/fsinfo allows attacker-controlled backend instantiation and local command execution via WebDAV bearer_token_command",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.48.0, <= 1.73.4",
+    "patched_versions": "1.73.5"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-25qr-6mpr-f7qx",
+  "severity": "critical",
+  "state": "published",
+  "published_at": "2026-04-19T12:17:39Z",
+  "withdrawn_at": null,
+  "summary": "Unauthenticated RC options/set allows runtime auth bypass and leads to sensitive operations and command execution",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "go",
+     "name": "github.com/rclone/rclone"
+    },
+    "vulnerable_version_range": ">= 1.45, <= 1.73.4",
+    "patched_versions": "1.73.5"
+   }
+  ]
+ },
+ {
+  "ghsa_id": "GHSA-hrxh-9w67-g4cv",
+  "severity": "medium",
+  "state": "published",
+  "published_at": "2024-11-15T14:52:30Z",
+  "withdrawn_at": null,
+  "summary": "Improper Permission and Ownership Handling on Symlink Targets with --links and --metadata",
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "",
+     "name": "rclone"
+    },
+    "vulnerable_version_range": "From 1.59.0 to 1.68.1",
+    "patched_versions": "1.68.2"
+   }
+  ]
+ }
+]

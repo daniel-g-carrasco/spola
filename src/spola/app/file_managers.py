@@ -27,6 +27,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from spola import APP_ID, PACKAGE_DIR
+from spola.data import atomic
 from spola.i18n import translation_for
 
 EXTENSION_SOURCE = "spola-files.py"
@@ -237,9 +238,7 @@ def _write_uca(environ, add: bool) -> bool:
         for action, method, label in ACTIONS:
             root.append(_uca_action(action, method, label))
     ET.indent(tree, space="\t")
-    tmp = path.with_suffix(".xml.spola-tmp")
-    tree.write(tmp, encoding="UTF-8", xml_declaration=True)
-    os.replace(tmp, path)
+    atomic.write_bytes(path, ET.tostring(root, encoding="UTF-8", xml_declaration=True))
     return True
 
 

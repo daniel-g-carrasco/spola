@@ -26,6 +26,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from spola import WINDOWS
+from spola.data import atomic
 from . import bisync_lock
 from .log import complain, note
 from .rclone import Event, Kind, Outcome, Result, parse_line, summarize
@@ -270,9 +271,13 @@ def compress(path: Path) -> Path:
     """`path` gzipped next to it (complete before it appears), then removed."""
     target = path.with_name(path.name + ".gz")
     tmp = target.with_name(target.name + ".tmp")
-    with open(path, "rb") as src, gzip.open(tmp, "wb", compresslevel=6) as dst:
-        shutil.copyfileobj(src, dst)
-    os.replace(tmp, target)
+    try:
+        with open(path, "rb") as src, gzip.open(tmp, "wb", compresslevel=6) as dst:
+            shutil.copyfileobj(src, dst)
+        atomic.replace_patiently(tmp, target)       # streamed, not in memory: only the rename is shared
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     path.unlink()
     return target
 

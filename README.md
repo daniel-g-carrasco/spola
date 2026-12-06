@@ -32,7 +32,7 @@ From [our own Flatpak repository](https://daniel-g-carrasco.github.io/spola/); u
 flatpak install https://daniel-g-carrasco.github.io/spola/spola.flatpakref
 ```
 
-The GNOME runtime comes from Flathub. The repository is signed; the key's fingerprint is `DFE7 82B9 7EA0 ED33 B6A2  C0F2 BFB2 EC99 7FDB C5B1`. A `.flatpak` bundle is attached to every [release](https://github.com/daniel-g-carrasco/spola/releases) too. The emblems in the file manager need its Python bindings on the host (Fedora: `nautilus-python`, `nemo-python` or `python3-caja`; Margine OS ships the first).
+The GNOME runtime comes from Flathub. The repository is signed; the key's fingerprint is `DFE7 82B9 7EA0 ED33 B6A2  C0F2 BFB2 EC99 7FDB C5B1`. A `.flatpak` bundle is attached to every [release](https://github.com/daniel-g-carrasco/spola/releases) too, with its minisign signature (see Windows below for the check). The emblems in the file manager need its Python bindings on the host (Fedora: `nautilus-python`, `nemo-python` or `python3-caja`; Margine OS ships the first).
 
 On [Margine OS](https://margine.dev): `ujust install-spola`, and `ujust install-spola migrate` to take over the folders of Koofr Desktop.
 
@@ -40,7 +40,7 @@ On [Margine OS](https://margine.dev): `ujust install-spola`, and `ujust install-
 
 Every [release](https://github.com/daniel-g-carrasco/spola/releases) has an installer (`spola-setup-…-windows-x64.exe`, for your user only, no administrator needed) and a portable zip. Spola checks for a newer release at start and when its window comes back, at most every 4 hours, and offers it when no sync is running; an update is installed only if it carries Spola's own signature. The installer is not signed with a Windows certificate yet, so SmartScreen warns the first time: *More info*, then *Run anyway*.
 
-The installer and the zip have a [minisign](https://jedisct1.github.io/minisign/) signature next to them (`.minisig`). To check one by hand:
+The installer, the zip and the `.flatpak` bundle have a [minisign](https://jedisct1.github.io/minisign/) signature next to them (`.minisig`). To check one by hand:
 
 ```bash
 minisign -V -P RWQnErzpJyMPROWGTtWUJRvxMHh8hdPaJU+NhzmlE7SNKlnpn8tGNYH3 -m spola-setup-v0.3.37-windows-x64.exe
@@ -82,7 +82,7 @@ Adding a folder: choose it on this computer, then the folder on Koofr. Spola sug
 
 The tray icon is in the panel's own colour, like the panel's other icons: its shape says the state (arrows while syncing, a mark when something needs you, a cross on errors). Hovering it shows what is syncing and how far along it is, and so does the top of its menu, followed by the files being transferred and the five last synced: a click shows the file in Files.
 
-Preferences: account, what to do when a file changes on both sides (ask, keep the newer version, keep both; each folder can have its own rule, also "this computer's" or "Koofr's"), pause on metered networks and in power saver mode, keep the computer awake during a sync, speed limits, start at login, the tray icon, the file manager integration, how many days copies are kept, the language of the conflict copies' names; on Windows also the status in File Explorer and the update check. *About* has a troubleshooting page (versions, paths, every folder's state and last outcome, the room logs and copies take) with a Save button.
+Preferences: account, what to do when a file changes on both sides (ask, keep the newer version, keep both; each folder can have its own rule, also "this computer's" or "Koofr's"), pause on metered networks and in power saver mode, keep the computer awake during a sync, speed limits, start at login, the tray icon, the file manager integration, how many days copies are kept, the language of the conflict copies' names; on Windows also the status in File Explorer and the update check. *About* has a troubleshooting page (versions, Spola's own folders, every synced folder's state and last outcome, the room logs and copies take) with a Save button. It is safe to paste in an issue: the home folder is written as `~`, the synced folders as folder-1, folder-2… in the order of Spola's window, and no e-mail or file name appears.
 
 <p align="center">
   <img src="data/screenshots/add-folder.png" alt="Adding a folder: the folder on this computer, then the Koofr folder among suggestions or by browsing" width="480">
@@ -151,11 +151,12 @@ spola remove spola-test          # forget the pair; no file is deleted
 spola import-koofr-desktop       # take over Koofr Desktop's folders
 ```
 
-The command line refuses to sync or preview a folder while the app runs: the app does it.
+The command line uses the app's own engine, with the same checks: a sync that would remove a public link on Koofr, delete or change many files at once, or fill the disk stops and says why; `--force` then shows what it would do and asks before going past the check. It refuses to sync or preview a folder while the app runs: the app does it.
 
 ## Development
 
 ```bash
+python3 tools/compile_po.py               # the Italian catalogue, once: without it the tests that read Italian are skipped
 python3 -m unittest discover -s tests     # all tests; the bisync ones need rclone
 tools/gui_smoke.sh /tmp/spola-gui          # the window on a Broadway display, screenshot in /tmp/spola-gui
 tools/screenshots.sh                       # the screenshots of this README and of the site

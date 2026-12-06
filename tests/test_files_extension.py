@@ -286,5 +286,23 @@ class ProviderTest(unittest.TestCase):
                          len(self.provider.get_background_items(None, files[0])))
 
 
+
+class OpenOnKoofrTest(unittest.TestCase):
+    def test_the_address_is_spolas(self):
+        from spola import KOOFR_WEB
+        self.assertEqual(ext.KOOFR_WEB, KOOFR_WEB)
+
+    def test_only_koofrs_pages_are_opened(self):
+        from spola.app import koofr_api
+        opened = []
+        with mock.patch.object(ext.Gio.AppInfo, "launch_default_for_uri", lambda url, ctx: opened.append(url)):
+            for url in (koofr_api.web_url("m1", "/Docs"), koofr_api.web_url("", "/")):
+                ext.SpolaProvider._open_url(GLib.Variant("(s)", (url,)))
+            for url in ("file:///etc/passwd", "https://app.koofr.net.example.com/app", "http://app.koofr.net/app",
+                        "https://example.com/?https://app.koofr.net/", "javascript:alert(1)", ""):
+                ext.SpolaProvider._open_url(GLib.Variant("(s)", (url,)))
+        self.assertEqual(opened, [koofr_api.web_url("m1", "/Docs"), koofr_api.web_url("", "/")])
+
+
 if __name__ == "__main__":
     unittest.main()

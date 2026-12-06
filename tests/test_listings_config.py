@@ -63,12 +63,16 @@ class ListingTest(unittest.TestCase):
             self.assertEqual(listings.count(wd), 5)
 
 
+A, B = "00000000000a", "00000000000b"      # pair ids, as Pair.new_id makes them
+HD, HE = os.path.abspath("/h/d"), os.path.abspath("/h/e")
+
+
 class ConfigTest(unittest.TestCase):
     def test_roundtrip_and_unknown_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "c" / "config.json"
             self.assertEqual(load(path).pairs, [])
-            cfg = Config(user="me@example.com", pairs=[Pair("abc", "/h/d", "/d", root_dev=1, root_ino=2)])
+            cfg = Config(user="me@example.com", pairs=[Pair(A, HD, "/d", root_dev=1, root_ino=2)])
             save(cfg, path)
             data = json.loads(path.read_text())
             data["future_key"] = 1
@@ -92,26 +96,26 @@ class ConfigTest(unittest.TestCase):
         from spola.app.config import backup_file
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"
-            cfg = Config(user="me@example.com", pairs=[Pair("abc", "/h/d", "/d")])
+            cfg = Config(user="me@example.com", pairs=[Pair(A, HD, "/d")])
             save(cfg, path)
-            cfg.pairs.append(Pair("def", "/h/e", "/e"))
+            cfg.pairs.append(Pair(B, HE, "/e"))
             save(cfg, path)
             self.assertEqual(len(load(backup_file(path)).pairs), 1)      # the save before the last
             self.assertEqual(load(path).notices, [])
-            path.write_text('{"user": "me@example.com", "pairs": [{"id": "abc", ')     # a crash mid-write elsewhere
+            path.write_text('{"user": "me@example.com", "pairs": [{"id": "x", ')     # a crash mid-write elsewhere
             again = load(path)
-            self.assertEqual([p.id for p in again.pairs], ["abc"])
+            self.assertEqual([p.id for p in again.pairs], [A])
             self.assertEqual(again.notices[0].kind, "recovered")
             aside = Path(again.notices[0].detail)
             self.assertTrue(aside.name.startswith("config.json.broken-"), aside)
-            self.assertIn('"id": "abc", ', aside.read_text())
+            self.assertIn('"id": "x", ', aside.read_text())
             self.assertIn("JSONDecodeError", again.notices[0].reason)
             self.assertTrue(path.exists())                               # written back at once
             self.assertEqual(load(path).notices, [])
             # the file gone, the previous save stands in
             path.unlink()
             again = load(path)
-            self.assertEqual([p.id for p in again.pairs], ["abc"])
+            self.assertEqual([p.id for p in again.pairs], [A])
             self.assertEqual(again.notices[0].kind, "missing")
             self.assertTrue(path.exists())
 
@@ -139,7 +143,7 @@ class ConfigTest(unittest.TestCase):
             path = Path(tmp) / "config.json"
             # a newer format: read for what is known, written back whole, said
             path.write_text(json.dumps({"version": 7, "user": "u", "brand_new": True,
-                                        "pairs": [{"id": "abc", "local": "/a", "remote": "/b", "shiny": 1}]}))
+                                        "pairs": [{"id": A, "local": HD, "remote": "/b", "shiny": 1}]}))
             cfg = load(path)
             self.assertEqual(cfg.user, "u")
             self.assertEqual([n.kind for n in cfg.notices], ["newer"])
@@ -155,6 +159,26 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(cfg.notices, [])
             path.write_text(json.dumps({"version": 0, "pairs": []}))
             self.assertEqual(load(path).notices[0].kind, "recovered")   # no step for it: as damaged
+
+    def test_a_pair_with_a_wrong_id_or_folder_is_left_out_and_kept(self):
+        from spola.app import config as config_mod
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            bad = [{"id": "../../escape", "local": HE, "remote": "/x"},
+                   {"id": B, "local": "relative/folder", "remote": "/y"},
+                   {"id": "ABCDEF012345", "local": HE, "remote": "/z"}]
+            path.write_text(json.dumps({"user": "u", "pairs": [{"id": A, "local": HD, "remote": "/d"}] + bad}))
+            noted = []
+            with mock.patch.object(config_mod, "note", noted.append, create=True):
+                cfg = load(path)
+            self.assertEqual([(p.id, p.local) for p in cfg.pairs], [(A, HD)])
+            self.assertEqual(cfg.notices, [])
+            self.assertEqual(len(noted), 3)
+            self.assertIn("../../escape", noted[0])
+            self.assertIn("relative/folder", noted[1])
+            # written back as they were: a hand-made mistake can be put right
+            save(cfg, path)
+            self.assertEqual(json.loads(path.read_text())["pairs"][1:], bad)
 
     def test_new_preferences_have_safe_defaults(self):
         cfg = Config()

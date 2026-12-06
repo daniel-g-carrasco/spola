@@ -82,6 +82,32 @@ class WindowsRootTest(unittest.TestCase):
         self.assertEqual(os.path.normcase(home_dir(environ)), os.path.normcase(os.path.realpath(profile)))
 
 
+class ProtectedFoldersTest(unittest.TestCase):
+    """One list of protected folders for Linux and Windows."""
+
+    NAMES = (".ssh", ".SSH", ".gnupg", ".aws", ".kube", ".docker", ".azure", ".password-store", ".config",
+             "AppData", ".koofr", ".mozilla", "Documents", "data", "progetti")
+
+    def test_linux_and_windows_agree_on_every_name(self):
+        from spola.app import preflight
+        with tempfile.TemporaryDirectory() as tmp:
+            home = os.path.realpath(tmp)
+            for name in self.NAMES:
+                for rel in (name, os.path.join(name, "inside")):
+                    real = os.path.join(home, rel)
+                    linux = codes(preflight._check_linux_root(real, home, real))
+                    windows = codes(preflight._check_windows_root(real, home, real))
+                    self.assertEqual(linux, windows, rel)
+                    protected = name.casefold() in preflight.PROTECTED_FOLDERS
+                    self.assertEqual(linux, ["protected"] if protected else [], rel)
+
+    def test_keys_and_credentials_are_protected(self):
+        from spola.app.preflight import PROTECTED_FOLDERS
+        for name in (".gnupg", ".aws", ".kube", ".docker", ".azure", ".password-store", "appdata"):
+            self.assertIn(name, PROTECTED_FOLDERS)
+        self.assertEqual([n for n in PROTECTED_FOLDERS if n != n.casefold()], [])
+
+
 class OverlapTest(unittest.TestCase):
     def test_nested_pairs_are_refused_on_both_sides(self):
         with tempfile.TemporaryDirectory() as tmp:

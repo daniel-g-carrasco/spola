@@ -67,6 +67,9 @@ class UpdateDialog(Adw.Dialog):
         self.progress_group.add(frame)
         content.append(self.progress_group)
         self.note_rows: list[Adw.ActionRow] = []
+        if release.notes_in_english:
+            content.append(Gtk.Label(label=_("Release notes in English"), xalign=0, wrap=True,
+                                     css_classes=["dim-label"]))
         for heading, items in updates.notes_sections(release.notes):
             group = Adw.PreferencesGroup(title=heading or _("What Is New"))
             for item in items:

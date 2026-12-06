@@ -19,6 +19,7 @@ from pathlib import Path
 from gi.repository import GLib
 
 from spola import __version__
+from spola.core.progress import progress_fraction
 from .engine import Engine, Status
 from .log import complain
 
@@ -37,14 +38,10 @@ def _progress(rt) -> dict | None:
     done_bytes = stats.get("bytes") or 0
     total = stats.get("totalTransfers") or 0
     done = stats.get("transfers") or 0
-    fraction = None
-    if total_bytes:
-        fraction = min(1.0, done_bytes / total_bytes)
-    elif total:
-        fraction = min(1.0, done / total)
-    return {"fraction": fraction, "bytes": done_bytes, "total_bytes": total_bytes, "transfers": done,
-            "total_transfers": total, "eta_s": stats.get("eta"), "speed": stats.get("speed") or 0,
-            "deletes_queued": getattr(rt.activity, "deletes_queued", 0) if rt.activity else 0}
+    deletes_queued = getattr(rt.activity, "deletes_queued", 0) if rt.activity else 0
+    return {"fraction": progress_fraction(stats, deletes_queued), "bytes": done_bytes, "total_bytes": total_bytes,
+            "transfers": done, "total_transfers": total, "eta_s": stats.get("eta"), "speed": stats.get("speed") or 0,
+            "deletes_queued": deletes_queued}
 
 
 def _pair(engine: Engine, pair, rt) -> dict:

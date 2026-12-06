@@ -114,6 +114,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.53" date="2026-12-06" type="development">
+      <description>
+        <p>The rclone that comes with Spola is 1.76.0, which fixes seven security advisories, and Spola now watches rclone's own advisories. The spola command line syncs through the app's engine, with the window's checks: it no longer removes a file with a public link without asking. Renaming the names Koofr refuses and cleaning up cut-short downloads never write outside the paired folder; more folders with keys and credentials cannot be synced; a previous version can be opened twice; the troubleshooting text is safe to paste in a public issue; the update check copes with malformed answers; on Windows saving survives a brief lock.</p>
+      </description>
+    </release>
     <release version="0.3.52" date="2026-12-06" type="development">
       <description>
         <p>Logging out or restarting while a folder syncs no longer leaves the sync's lock behind: Spola stops the sync, removes the lock and quits, and the next start picks up from there. A sync cut short no longer leaves its folder in error for hours behind another folder's long upload: it waits for the old lock to expire, and a folder waiting for its turn says which folder it waits for. Sync Now puts the folder next in line.</p>

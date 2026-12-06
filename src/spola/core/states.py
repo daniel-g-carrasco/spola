@@ -92,12 +92,28 @@ class PathStates:
         self.pending.add(rel)
         return ancestors_and_self(rel)
 
-    def run_started(self, syncing: Iterable[str]) -> list[str]:
-        self.syncing = {p.strip("/") for p in syncing}
-        changed = set()
-        for p in self.syncing:
-            changed.update(ancestors_and_self(p))
-        return sorted(changed)
+    def mark_syncing(self, rel: str) -> list[str]:
+        """A file the run has queued (rclone says so as it goes)."""
+        rel = rel.strip("/")
+        self.syncing.add(rel)
+        return ancestors_and_self(rel)
+
+    def mark_error(self, rel: str) -> list[str]:
+        """A file the run could not sync."""
+        rel = rel.strip("/")
+        self.errors.add(rel)
+        return ancestors_and_self(rel)
+
+    def run_ended(self, errors: Iterable[str]) -> bool:
+        """Any run over, a preview or a failed one too: nothing is syncing any
+        more and its errors are the errors. Whether that changed anything
+        (run_finished then sets the rest, after a successful run)."""
+        errors = {p.strip("/") for p in errors}
+        if not self.syncing and not errors:
+            return False
+        self.syncing = set()
+        self.errors = errors
+        return True
 
     def run_finished(self, listing: Iterable[str], touched: Iterable[str], errors: Iterable[str],
                      conflicts: Iterable[str], keep_pending: Iterable[str]) -> list[str]:

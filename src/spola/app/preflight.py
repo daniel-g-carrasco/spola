@@ -29,10 +29,17 @@ from spola.core.places import remote_within, within
 KOOFR_MAX_NAME = 255
 KOOFR_MAX_PATH = 1023
 
-# Inside the home folder, trees that hold the system's and other apps' state.
-# A pair rooted in, or containing, one of these could wreck the session.
-PROTECTED_IN_HOME = (".var", ".local", ".config", ".cache", ".ssh", ".gnupg",
-                     ".pki", ".mozilla", ".steam", ".koofr", ".koofr-dist")
+# In the home folder (the profile, on Windows), the trees that hold the
+# system's and other apps' state, keys and credentials: one list for Linux
+# and Windows, in lower case (compared so). A pair rooted in one of these
+# could wreck the session, or copy keys to a cloud.
+PROTECTED_FOLDERS = (
+    ".var", ".local", ".config", ".cache", "appdata",           # the apps' own settings and data
+    ".ssh", ".gnupg", ".pki", ".password-store",                # keys and passwords
+    ".aws", ".azure", ".kube", ".docker", ".minikube", ".oci",  # cloud and container credentials
+    ".mozilla", ".thunderbird", ".steam",                       # other apps' profiles
+    ".koofr", ".koofr-dist",                                    # Koofr Desktop
+)
 
 # Outside home, only these trees are acceptable roots (removable media, mounts).
 ALLOWED_OUTSIDE_HOME = ("/run/media", "/media", "/mnt")
@@ -58,20 +65,38 @@ def home_dir(environ=None) -> str:
     return _real(environ.get("HOME") or os.path.expanduser("~"))
 
 
-# Windows: in the profile, what belongs to the system and to the apps
-PROTECTED_IN_PROFILE = ("appdata", ".koofr", ".ssh", ".config", ".cache")
+def _too_broad(path: str) -> Problem:
+    # "/" , "/var", "/var/home", the home folder itself...
+    return Problem("too-broad", _("This folder contains your whole home folder: choose a folder inside it."), path)
+
+
+def _in_home(real: str, home: str, path: str) -> list[Problem]:
+    """A folder inside the home folder: fine, unless under PROTECTED_FOLDERS."""
+    first = os.path.relpath(real, home).replace("\\", "/").split("/")[0].casefold()
+    if first in PROTECTED_FOLDERS:
+        return [Problem("protected", _("This folder holds settings and data of the system or of other apps and cannot be synced."), path)]
+    return []
+
+
+def _check_linux_root(real: str, home: str, path: str) -> list[Problem]:
+    """Inside the home folder but not the apps' state, or on removable
+    media and mounts (not their root)."""
+    if within(home, real):
+        return [_too_broad(path)]
+    if within(real, home):
+        return _in_home(real, home, path)
+    if any(within(real, allowed) and real.rstrip("/") != allowed for allowed in ALLOWED_OUTSIDE_HOME):
+        return []
+    return [Problem("outside-home", _("Only folders inside your home folder or on removable drives can be synced."), path)]
 
 
 def _check_windows_root(real: str, home: str, path: str) -> list[Problem]:
     """The same rules as on Linux: inside the profile but not its app data,
     or on another drive than Windows' own (not a drive's root)."""
     if within(home, real):
-        return [Problem("too-broad", _("This folder contains your whole home folder: choose a folder inside it."), path)]
+        return [_too_broad(path)]
     if within(real, home):
-        first = os.path.relpath(real, home).replace("\\", "/").split("/")[0].casefold()
-        if first in PROTECTED_IN_PROFILE:
-            return [Problem("protected", _("This folder holds settings and data of the system or of other apps and cannot be synced."), path)]
-        return []
+        return _in_home(real, home, path)
     drive, rest = os.path.splitdrive(real)
     system = os.environ.get("SystemDrive", "C:")
     if drive and drive.casefold() != system.casefold() and rest.strip("\\/"):
@@ -90,19 +115,7 @@ def check_local_root(path: str, home: str | None = None) -> list[Problem]:
     if not os.path.isdir(real):
         return [Problem("missing", _("The folder does not exist."), path)]
 
-    if os.name == "nt":
-        return _check_windows_root(real, home, path)
-    if within(home, real):
-        # "/" , "/var", "/var/home", the home folder itself...
-        return [Problem("too-broad", _("This folder contains your whole home folder: choose a folder inside it."), path)]
-    if within(real, home):
-        rel = os.path.relpath(real, home).split("/")[0]
-        if rel in PROTECTED_IN_HOME:
-            return [Problem("protected", _("This folder holds settings and data of the system or of other apps and cannot be synced."), path)]
-        return []
-    if any(within(real, allowed) and real.rstrip("/") != allowed for allowed in ALLOWED_OUTSIDE_HOME):
-        return []
-    return [Problem("outside-home", _("Only folders inside your home folder or on removable drives can be synced."), path)]
+    return (_check_windows_root if os.name == "nt" else _check_linux_root)(real, home, path)
 
 
 def check_overlap(local: str, remote: str, cfg: Config, ignore_id: str | None = None) -> list[Problem]:
@@ -377,7 +390,8 @@ class RootChanged(OSError):
 
 def check_write_target(pair: Pair, rel: str) -> list[Problem]:
     """Just before Spola itself writes, moves or renames `rel` in the pair
-    (restoring a version, resolving a conflict), not only before a run: the
+    (restoring a version, resolving a conflict, renaming a name Koofr
+    refuses), not only before a run: the
     root is still the paired one (check_root_identity: marker, device and
     inode), and every folder on the way to `rel` that exists is a plain
     folder of it, not a link or a junction that leads elsewhere."""

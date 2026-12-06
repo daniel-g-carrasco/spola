@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: spola\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 12:35+0100\n"
+"POT-Creation-Date: 2026-12-06 18:19+0100\n"
 "PO-Revision-Date: 2026-10-10 16:00+0200\n"
 "Last-Translator: Daniel Grasso <code@danielgrasso.com>\n"
 "Language-Team: Italian\n"
@@ -13,32 +13,32 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: extensions/spola-files.py:377 src/spola/app/file_managers.py:60
+#: extensions/spola-files.py:381 src/spola/app/file_managers.py:61
 msgid "Sync Now with Koofr"
 msgstr "Sincronizza ora con Koofr"
 
-#: extensions/spola-files.py:381 src/spola/app/explorer.py:89
-#: src/spola/app/file_managers.py:61 src/spola/gui/window.py:955
-#: src/spola/gui/window.py:1983 src/spola/gui/window.py:2664
+#: extensions/spola-files.py:385 src/spola/app/explorer.py:89
+#: src/spola/app/file_managers.py:62 src/spola/gui/window.py:955
+#: src/spola/gui/window.py:1982 src/spola/gui/window.py:2663
 msgid "Open on Koofr"
 msgstr "Apri su Koofr"
 
-#: extensions/spola-files.py:384 extensions/spola-files.py:393
-#: src/spola/app/explorer.py:90 src/spola/app/file_managers.py:62
+#: extensions/spola-files.py:388 extensions/spola-files.py:397
+#: src/spola/app/explorer.py:90 src/spola/app/file_managers.py:63
 msgid "Share on Koofr…"
 msgstr "Condividi su Koofr…"
 
-#: extensions/spola-files.py:413 src/spola/app/explorer.py:92
-#: src/spola/app/file_managers.py:64
+#: extensions/spola-files.py:417 src/spola/app/explorer.py:92
+#: src/spola/app/file_managers.py:65
 msgid "Recently Deleted Files…"
 msgstr "File eliminati di recente…"
 
-#: extensions/spola-files.py:419 src/spola/app/explorer.py:91
-#: src/spola/app/file_managers.py:63
+#: extensions/spola-files.py:423 src/spola/app/explorer.py:91
+#: src/spola/app/file_managers.py:64
 msgid "Previous Versions…"
 msgstr "Versioni precedenti…"
 
-#: extensions/spola-files.py:432
+#: extensions/spola-files.py:436
 msgid "Sync status of the folders synced with Koofr"
 msgstr "Stato delle cartelle sincronizzate con Koofr"
 
@@ -142,7 +142,7 @@ msgstr "Impossibile spostare “{name}” nel cestino: {error}"
 msgid "That version is no longer there."
 msgstr "Quella versione non c'è più."
 
-#: src/spola/app/conflicts.py:206 src/spola/app/engine.py:1669
+#: src/spola/app/conflicts.py:206 src/spola/app/engine.py:1662
 #, python-brace-format
 msgid "A file named “{name}” exists now: rename it first."
 msgstr "Adesso esiste un file di nome «{name}»: prima rinominalo."
@@ -158,13 +158,13 @@ msgid "{stem} (Koofr {date}){ext}"
 msgstr "{stem} (Koofr {date}){ext}"
 
 #: src/spola/app/dbus_service.py:333 src/spola/app/dbus_service.py:340
-#: src/spola/gui/application.py:419
+#: src/spola/gui/application.py:425
 #, python-brace-format
 msgid "“{name}” is not in a folder synced with Koofr."
 msgstr "«{name}» non è in una cartella sincronizzata con Koofr."
 
-#: src/spola/app/dbus_service.py:342 src/spola/app/engine.py:858
-#: src/spola/gui/application.py:472 src/spola/gui/application.py:611
+#: src/spola/app/dbus_service.py:342 src/spola/app/engine.py:861
+#: src/spola/gui/application.py:478 src/spola/gui/application.py:617
 msgid "Not signed in to Koofr"
 msgstr "Accesso a Koofr non effettuato"
 
@@ -269,177 +269,178 @@ msgstr ""
 "La cartella su questo computer è vuota: tutto quello che conteneva è stato "
 "eliminato o spostato. I file su Koofr sono intatti."
 
-#: src/spola/app/engine.py:514 src/spola/app/engine.py:1000
-#: src/spola/app/engine.py:1207
+#: src/spola/app/engine.py:517 src/spola/app/engine.py:1003
+#: src/spola/app/engine.py:1210
 msgid "This folder is no longer synced."
 msgstr "Questa cartella non è più sincronizzata."
 
-#: src/spola/app/engine.py:516 src/spola/app/engine.py:1690
+#: src/spola/app/engine.py:519 src/spola/app/engine.py:1683
 msgid "Wait for the current sync to finish."
 msgstr "Aspetta che finisca la sincronizzazione in corso."
 
-#: src/spola/app/engine.py:667 src/spola/cli.py:110
+#: src/spola/app/engine.py:670 src/spola/cli.py:129
 #, python-brace-format
 msgid "The settings could not be saved: {error}"
 msgstr "Impossibile salvare le impostazioni: {error}"
 
-#: src/spola/app/engine.py:809 src/spola/app/engine.py:1268
-#: src/spola/app/engine.py:1397 src/spola/app/engine.py:1566
-#: src/spola/app/engine.py:1841 src/spola/app/engine.py:2076
-#: src/spola/gui/window.py:313
+#: src/spola/app/engine.py:812 src/spola/app/engine.py:1271
+#: src/spola/app/engine.py:1553 src/spola/app/engine.py:1834
+#: src/spola/app/engine.py:2069 src/spola/gui/window.py:313
 msgid "Sign in to Koofr first."
 msgstr "Prima accedi a Koofr."
 
-#: src/spola/app/engine.py:860
+#: src/spola/app/engine.py:863
 msgid "rclone is missing"
 msgstr "manca rclone"
 
-#: src/spola/app/engine.py:862 src/spola/app/engine.py:902
-#: src/spola/gui/ui.py:84 src/spola/gui/window.py:782
+#: src/spola/app/engine.py:865 src/spola/app/engine.py:905
+#: src/spola/gui/ui.py:78 src/spola/gui/window.py:782
 #: src/spola/gui/window.py:786
 msgid "Paused"
 msgstr "In pausa"
 
-#: src/spola/app/engine.py:864
+#: src/spola/app/engine.py:867
 msgid "Offline"
 msgstr "Non in linea"
 
-#: src/spola/app/engine.py:866
+#: src/spola/app/engine.py:869
 msgid "Paused on a metered connection"
 msgstr "In pausa su una connessione a consumo"
 
-#: src/spola/app/engine.py:868
+#: src/spola/app/engine.py:871
 msgid "Paused in power saver mode"
 msgstr "In pausa con il risparmio energetico"
 
-#: src/spola/app/engine.py:904 src/spola/gui/ui.py:85
+#: src/spola/app/engine.py:907 src/spola/gui/ui.py:79
 msgid "First alignment to confirm"
 msgstr "Primo allineamento da confermare"
 
-#: src/spola/app/engine.py:931
+#: src/spola/app/engine.py:934
 msgid "There is no folder to sync yet."
 msgstr "Non c'è ancora nessuna cartella da sincronizzare."
 
-#: src/spola/app/engine.py:932
+#: src/spola/app/engine.py:935
 msgid "No folder can sync now: each one says why on its page."
 msgstr ""
 "Ora nessuna cartella può sincronizzarsi: ognuna dice perché nella sua pagina."
 
-#: src/spola/app/engine.py:956
+#: src/spola/app/engine.py:959
 #, python-brace-format
 msgid "“{name}” syncs as soon as “{other}” is done."
 msgstr "«{name}» si sincronizza appena finisce «{other}»."
 
-#: src/spola/app/engine.py:970
+#: src/spola/app/engine.py:973
 #, python-brace-format
 msgid "“{name}” waits for its first alignment: confirm that first."
 msgstr "«{name}» aspetta il primo allineamento: prima conferma quello."
 
-#: src/spola/app/engine.py:972
+#: src/spola/app/engine.py:975
 #, python-brace-format
 msgid "“{name}” is paused: turn on Keep in Sync first."
 msgstr "«{name}» è in pausa: prima attiva Mantieni sincronizzata."
 
-#: src/spola/app/engine.py:975
+#: src/spola/app/engine.py:978
 #, python-brace-format
 msgid "“{name}” needs a repair first: see Review."
 msgstr "«{name}» va prima riparata: vedi Controlla."
 
-#: src/spola/app/engine.py:977
+#: src/spola/app/engine.py:980
 #, python-brace-format
 msgid "“{name}” waits for your confirmation first: see Review."
 msgstr "«{name}» aspetta prima una tua conferma: vedi Controlla."
 
-#: src/spola/app/engine.py:980
+#: src/spola/app/engine.py:983
 #, python-brace-format
 msgid "“{name}” syncs as soon as the sync in progress ends."
 msgstr "«{name}» si sincronizza appena finisce la sincronizzazione in corso."
 
-#: src/spola/app/engine.py:1049
+#: src/spola/app/engine.py:1052
 #, python-brace-format
 msgid "Syncing from the state known at {time}"
 msgstr "Sincronizzazione dallo stato noto alle {time}"
 
-#: src/spola/app/engine.py:1077 src/spola/app/engine.py:1120
-#: src/spola/app/engine.py:1846 src/spola/app/engine.py:2017
+#: src/spola/app/engine.py:1080 src/spola/app/engine.py:1123
+#: src/spola/app/engine.py:1839 src/spola/app/engine.py:2010
+#: src/spola/cli.py:206 src/spola/cli.py:216 src/spola/cli.py:226
+#: src/spola/cli.py:232
 msgid "Stopped."
 msgstr "Fermato."
 
-#: src/spola/app/engine.py:1122 src/spola/gui/window.py:2590
+#: src/spola/app/engine.py:1125 src/spola/gui/window.py:2589
 msgid "The preview failed"
 msgstr "L'anteprima non è riuscita"
 
-#: src/spola/app/engine.py:1143
+#: src/spola/app/engine.py:1146
 #, python-brace-format
 msgid "{n} difference between this computer and Koofr"
 msgid_plural "{n} differences between this computer and Koofr"
 msgstr[0] "{n} differenza tra questo computer e Koofr"
 msgstr[1] "{n} differenze tra questo computer e Koofr"
 
-#: src/spola/app/engine.py:1149 src/spola/gui/window.py:1960
+#: src/spola/app/engine.py:1152 src/spola/gui/window.py:1959
 #, python-brace-format
 msgid "{n} file, the same on both sides"
 msgid_plural "{n} files, the same on both sides"
 msgstr[0] "{n} file, uguale sui due lati"
 msgstr[1] "{n} file, uguali sui due lati"
 
-#: src/spola/app/engine.py:1156 src/spola/cli.py:94
-#: src/spola/gui/window.py:2621
+#: src/spola/app/engine.py:1159 src/spola/cli.py:112
+#: src/spola/gui/window.py:2620
 msgid "Nothing to do: the two folders already match."
 msgstr "Niente da fare: le due cartelle sono già allineate."
 
-#: src/spola/app/engine.py:1213
+#: src/spola/app/engine.py:1216
 msgid "The preview is no longer current."
 msgstr "L'anteprima non è più attuale."
 
-#: src/spola/app/engine.py:1336
+#: src/spola/app/engine.py:1339
 msgid "Koofr is taking longer to respond. Retrying…"
 msgstr "Koofr sta impiegando più tempo a rispondere. Nuovo tentativo…"
 
-#: src/spola/app/engine.py:1343
+#: src/spola/app/engine.py:1346
 msgid ""
 "The trash changed during the search. Search again to refresh the results."
 msgstr ""
 "Il cestino è cambiato durante la ricerca. Ripeti la ricerca per aggiornare i "
 "risultati."
 
-#: src/spola/app/engine.py:1386
+#: src/spola/app/engine.py:1389
 msgid "The trash is large. Continue searching to read the remaining files."
 msgstr ""
 "Il cestino è molto grande. Continua la ricerca per leggere i file rimanenti."
 
-#: src/spola/app/engine.py:1428
+#: src/spola/app/engine.py:1416
 msgid "Restoring from Koofr's trash…"
 msgstr "Ripristino dal cestino di Koofr…"
 
-#: src/spola/app/engine.py:1437
+#: src/spola/app/engine.py:1425
 #, python-brace-format
 msgid "Restoring from Koofr's trash: {n} of {total}"
 msgstr "Ripristino dal cestino di Koofr: {n} di {total}"
 
-#: src/spola/app/engine.py:1479
+#: src/spola/app/engine.py:1466
 #, python-brace-format
 msgid "Koofr could not be listed after the restore: {error}"
 msgstr "Impossibile elencare Koofr dopo il ripristino: {error}"
 
-#: src/spola/app/engine.py:1609 src/spola/app/engine.py:2334
-#: src/spola/app/engine.py:2358
+#: src/spola/app/engine.py:1596 src/spola/app/engine.py:2320
+#: src/spola/app/engine.py:2344
 msgid "The exclusions changed"
 msgstr "Le esclusioni sono cambiate"
 
-#: src/spola/app/engine.py:1667
+#: src/spola/app/engine.py:1660
 #, python-brace-format
 msgid "“{name}” is no longer there."
 msgstr "“{name}” non c'è più."
 
-#: src/spola/app/engine.py:1730
+#: src/spola/app/engine.py:1723
 #, python-brace-format
 msgid "{n} conflict resolved: both versions are kept, renamed."
 msgid_plural "{n} conflicts resolved: both versions are kept, renamed."
 msgstr[0] "{n} conflitto risolto: restano entrambe le versioni, rinominate."
 msgstr[1] "{n} conflitti risolti: restano entrambe le versioni, rinominate."
 
-#: src/spola/app/engine.py:1733
+#: src/spola/app/engine.py:1726
 #, python-brace-format
 msgid ""
 "{n} conflict resolved by the folder's rule: the version not kept is among "
@@ -454,7 +455,7 @@ msgstr[1] ""
 "{n} conflitti risolti con la regola della cartella: le versioni scartate "
 "sono tra le copie conservate della cartella."
 
-#: src/spola/app/engine.py:1741
+#: src/spola/app/engine.py:1734
 #, python-brace-format
 msgid "{n} file was changed both here and on Koofr: both versions are kept."
 msgid_plural ""
@@ -464,92 +465,92 @@ msgstr[0] ""
 msgstr[1] ""
 "{n} file sono cambiati sia qui sia su Koofr: restano entrambe le versioni."
 
-#: src/spola/app/engine.py:1843 src/spola/cli.py:239
+#: src/spola/app/engine.py:1836 src/spola/cli.py:337
 #: src/spola/gui/window.py:384
 msgid "rclone was not found."
 msgstr "rclone non è stato trovato."
 
-#: src/spola/app/engine.py:1860
+#: src/spola/app/engine.py:1853
 msgid "Preparing…"
 msgstr "Preparazione…"
 
-#: src/spola/app/engine.py:1909
+#: src/spola/app/engine.py:1902
 msgid "The public links on Koofr could not be checked. Spola tries again."
 msgstr ""
 "Non è stato possibile controllare i link pubblici su Koofr. Spola riprova."
 
-#: src/spola/app/engine.py:1958
+#: src/spola/app/engine.py:1951
 msgid "Picking up an interrupted sync…"
 msgstr "Riprende una sincronizzazione interrotta…"
 
-#: src/spola/app/engine.py:2025
+#: src/spola/app/engine.py:2018
 #, python-brace-format
 msgid "Waiting for a file still being written: {name}"
 msgstr "In attesa di un file ancora in scrittura: {name}"
 
-#: src/spola/app/engine.py:2034 src/spola/cli.py:129
+#: src/spola/app/engine.py:2027
 #, python-brace-format
 msgid "{n} of {total} files changed on this computer at once"
 msgstr "{n} file su {total} cambiati su questo computer tutti insieme"
 
-#: src/spola/app/engine.py:2048
+#: src/spola/app/engine.py:2041
 #, python-brace-format
 msgid "“{name}” has a public link, which this sync would remove on Koofr"
 msgstr ""
 "«{name}» ha un link pubblico, che questa sincronizzazione toglierebbe su "
 "Koofr"
 
-#: src/spola/app/engine.py:2050
+#: src/spola/app/engine.py:2043
 #, python-brace-format
 msgid "{n} public links would be removed on Koofr by this sync"
 msgstr "Questa sincronizzazione toglierebbe {n} link pubblici su Koofr"
 
-#: src/spola/app/engine.py:2061
+#: src/spola/app/engine.py:2054
 msgid "The record of the last synced state is damaged"
 msgstr "Il registro dell'ultimo stato sincronizzato è danneggiato"
 
-#: src/spola/app/engine.py:2091 src/spola/cli.py:152 src/spola/cli.py:342
+#: src/spola/app/engine.py:2084 src/spola/cli.py:440
 msgid "This folder is being synced by another Spola process."
 msgstr ""
 "Questa cartella è già in sincronizzazione da un altro processo di Spola."
 
-#: src/spola/app/engine.py:2117
+#: src/spola/app/engine.py:2110
 msgid "Syncing with Koofr"
 msgstr "Sincronizzazione con Koofr"
 
-#: src/spola/app/engine.py:2118
+#: src/spola/app/engine.py:2111
 msgid "Syncing…"
 msgstr "Sincronizzazione…"
 
-#: src/spola/app/engine.py:2237
+#: src/spola/app/engine.py:2226
 #, python-brace-format
 msgid "The outcome of the sync could not be read: {error}"
 msgstr "Impossibile leggere l'esito della sincronizzazione: {error}"
 
-#: src/spola/app/engine.py:2285
+#: src/spola/app/engine.py:2271
 #, python-brace-format
 msgid "{n} file is not synced: Koofr does not accept its name."
 msgid_plural "{n} files are not synced: Koofr does not accept their names."
 msgstr[0] "{n} file non è sincronizzato: Koofr non accetta il suo nome."
 msgstr[1] "{n} file non sono sincronizzati: Koofr non accetta i loro nomi."
 
-#: src/spola/app/engine.py:2375
+#: src/spola/app/engine.py:2361
 msgid "The sync stopped with an error."
 msgstr "La sincronizzazione si è fermata per un errore."
 
-#: src/spola/app/engine.py:2379
+#: src/spola/app/engine.py:2365
 #, python-brace-format
 msgid "A previous sync was interrupted: trying again in {n} min."
 msgstr ""
 "Una sincronizzazione precedente è stata interrotta: riprovo tra {n} min."
 
-#: src/spola/app/engine.py:2381
+#: src/spola/app/engine.py:2367
 #, python-brace-format
 msgid "Koofr cannot be reached right now: trying again in {n} min."
 msgstr ""
 "Koofr non è raggiungibile in questo momento: nuovo tentativo tra {n} min."
 
-#: src/spola/app/engine.py:2387
+#: src/spola/app/engine.py:2373
 #, python-brace-format
 msgid ""
 "Koofr is receiving too many requests: trying again in {n} min, more slowly."
@@ -582,15 +583,15 @@ msgstr ""
 
 #. TRANSLATORS: goes into file names, e.g. report.conflict-local-2026-10-10-1.odt;
 #. use letters and "-" only
-#: src/spola/app/jobs.py:45 src/spola/app/jobs.py:48
+#: src/spola/app/jobs.py:44 src/spola/app/jobs.py:47
 msgid "conflict-local"
 msgstr "conflitto-locale"
 
-#: src/spola/app/jobs.py:45 src/spola/app/jobs.py:48
+#: src/spola/app/jobs.py:44 src/spola/app/jobs.py:47
 msgid "conflict-koofr"
 msgstr "conflitto-koofr"
 
-#: src/spola/app/jobs.py:602
+#: src/spola/app/jobs.py:603
 #, python-brace-format
 msgid "Could not rename “{old}” to “{new}” on Koofr: {error}"
 msgstr "Non è stato possibile rinominare “{old}” in “{new}” su Koofr: {error}"
@@ -599,7 +600,7 @@ msgstr "Non è stato possibile rinominare “{old}” in “{new}” su Koofr: {
 msgid "already in Spola"
 msgstr "già in Spola"
 
-#: src/spola/app/migrate.py:57 src/spola/cli.py:318
+#: src/spola/app/migrate.py:57 src/spola/cli.py:416
 msgid "Choose a folder on Koofr, not the whole Koofr storage."
 msgstr "Scegli una cartella su Koofr, non tutto lo spazio di Koofr."
 
@@ -622,13 +623,13 @@ msgstr ""
 "Koofr Desktop è in esecuzione o impostato per avviarsi all'accesso: prima "
 "fermalo."
 
-#: src/spola/app/preflight.py:69 src/spola/app/preflight.py:97
+#: src/spola/app/preflight.py:70
 msgid "This folder contains your whole home folder: choose a folder inside it."
 msgstr ""
 "Questa cartella contiene tutta la tua cartella home: scegli una cartella al "
 "suo interno."
 
-#: src/spola/app/preflight.py:73 src/spola/app/preflight.py:101
+#: src/spola/app/preflight.py:77
 msgid ""
 "This folder holds settings and data of the system or of other apps and "
 "cannot be synced."
@@ -636,37 +637,37 @@ msgstr ""
 "Questa cartella contiene impostazioni e dati del sistema o di altre app e "
 "non si può sincronizzare."
 
-#: src/spola/app/preflight.py:79 src/spola/app/preflight.py:105
+#: src/spola/app/preflight.py:90 src/spola/app/preflight.py:104
 msgid ""
 "Only folders inside your home folder or on removable drives can be synced."
 msgstr ""
 "Si possono sincronizzare solo cartelle dentro la tua home o su dischi "
 "rimovibili."
 
-#: src/spola/app/preflight.py:86
+#: src/spola/app/preflight.py:111
 msgid "The folder path must be absolute."
 msgstr "Il percorso della cartella deve essere assoluto."
 
-#: src/spola/app/preflight.py:88
+#: src/spola/app/preflight.py:113
 msgid "The folder is a symbolic link: choose the folder it points to."
 msgstr ""
 "La cartella è un collegamento simbolico: scegli la cartella a cui punta."
 
-#: src/spola/app/preflight.py:91
+#: src/spola/app/preflight.py:116
 msgid "The folder does not exist."
 msgstr "La cartella non esiste."
 
-#: src/spola/app/preflight.py:118
+#: src/spola/app/preflight.py:131
 msgid "This folder overlaps with the folder of another pair."
 msgstr "Questa cartella si sovrappone alla cartella di un'altra coppia."
 
-#: src/spola/app/preflight.py:120
+#: src/spola/app/preflight.py:133
 msgid "This Koofr folder overlaps with the Koofr folder of another pair."
 msgstr ""
 "Questa cartella di Koofr si sovrappone alla cartella di Koofr di un'altra "
 "coppia."
 
-#: src/spola/app/preflight.py:294
+#: src/spola/app/preflight.py:307
 msgid ""
 "Koofr Desktop is syncing this folder too: two sync engines on the same files "
 "lose files. Quit Koofr Desktop and remove it from the programs started at "
@@ -677,20 +678,20 @@ msgstr ""
 "Desktop e toglilo dai programmi avviati all'accesso, oppure togli questa "
 "cartella da Koofr Desktop."
 
-#: src/spola/app/preflight.py:346
+#: src/spola/app/preflight.py:359
 msgid "The local folder is missing. If it is on a drive, connect it."
 msgstr "La cartella locale non c'è. Se è su un disco, collegalo."
 
-#: src/spola/app/preflight.py:348 src/spola/app/preflight.py:358
+#: src/spola/app/preflight.py:361 src/spola/app/preflight.py:371
 #, python-brace-format
 msgid "The local folder cannot be read: {error}"
 msgstr "Non si riesce a leggere la cartella locale: {error}"
 
-#: src/spola/app/preflight.py:350
+#: src/spola/app/preflight.py:363
 msgid "The local path is no longer a folder."
 msgstr "Il percorso locale non è più una cartella."
 
-#: src/spola/app/preflight.py:351
+#: src/spola/app/preflight.py:364
 msgid ""
 "The local folder was replaced by a different one (another drive, or deleted "
 "and recreated). Sync is stopped to protect your files."
@@ -699,12 +700,12 @@ msgstr ""
 "eliminata e ricreata). La sincronizzazione è ferma per proteggere i tuoi "
 "file."
 
-#: src/spola/app/preflight.py:369
+#: src/spola/app/preflight.py:382
 #, python-brace-format
 msgid "The local folder cannot be written: {error}"
 msgstr "Non si riesce a scrivere nella cartella locale: {error}"
 
-#: src/spola/app/preflight.py:394
+#: src/spola/app/preflight.py:408
 #, python-brace-format
 msgid ""
 "“{name}” in the synced folder is no longer a plain folder: nothing was "
@@ -713,19 +714,19 @@ msgstr ""
 "“{name}” nella cartella sincronizzata non è più una cartella normale: non è "
 "stato scritto nulla."
 
-#: src/spola/app/preflight.py:659 src/spola/app/preflight.py:786
+#: src/spola/app/preflight.py:673 src/spola/app/preflight.py:800
 msgid "Koofr does not accept emoji and similar characters in names."
 msgstr "Koofr non accetta emoji e caratteri simili nei nomi."
 
-#: src/spola/app/preflight.py:661
+#: src/spola/app/preflight.py:675
 msgid "The name is longer than the 255 characters Koofr accepts."
 msgstr "Il nome supera i 255 caratteri che Koofr accetta."
 
-#: src/spola/app/preflight.py:663 src/spola/app/preflight.py:787
+#: src/spola/app/preflight.py:677 src/spola/app/preflight.py:801
 msgid "The path is longer than the 1023 characters Koofr accepts."
 msgstr "Il percorso supera i 1023 caratteri che Koofr accetta."
 
-#: src/spola/app/preflight.py:666
+#: src/spola/app/preflight.py:680
 #, python-brace-format
 msgid ""
 "Koofr does not tell upper and lower case apart: this name collides with "
@@ -734,11 +735,11 @@ msgstr ""
 "Koofr non distingue maiuscole e minuscole: questo nome si scontra con "
 "«{other}»."
 
-#: src/spola/app/preflight.py:739
+#: src/spola/app/preflight.py:753
 msgid "Untitled"
 msgstr "Senza nome"
 
-#: src/spola/app/preflight.py:784
+#: src/spola/app/preflight.py:798
 #, python-brace-format
 msgid ""
 "Koofr does not tell upper and lower case apart: “{other}” is synced in its "
@@ -747,7 +748,7 @@ msgstr ""
 "Koofr non distingue maiuscole e minuscole: al suo posto viene sincronizzato "
 "«{other}»."
 
-#: src/spola/app/preflight.py:788
+#: src/spola/app/preflight.py:802
 msgid ""
 "Another name in the same folder differs only in upper and lower case, and "
 "Koofr does not tell them apart."
@@ -987,44 +988,46 @@ msgstr ""
 msgid "Manage group access in Koofr."
 msgstr "Gestisci l’accesso dei gruppi su Koofr."
 
-#: src/spola/app/updates.py:286 src/spola/app/updates.py:323
+#: src/spola/app/updates.py:299 src/spola/app/updates.py:302
+#: src/spola/app/updates.py:310 src/spola/app/updates.py:345
 msgid "unexpected answer from GitHub"
 msgstr "risposta inattesa da GitHub"
 
-#: src/spola/app/updates.py:327 src/spola/app/updates.py:328
+#: src/spola/app/updates.py:349
 #, python-brace-format
 msgid "GitHub answered {code}"
 msgstr "GitHub ha risposto {code}"
 
-#: src/spola/app/updates.py:419
+#: src/spola/app/updates.py:486
 msgid "the release gives no checksum for the installer: not downloaded"
 msgstr ""
 "la versione pubblicata non indica l'impronta dell'installer: non è stato "
 "scaricato"
 
-#: src/spola/app/updates.py:421
+#: src/spola/app/updates.py:488
 msgid "the release gives no signature for the installer: not downloaded"
 msgstr ""
 "la versione pubblicata non ha la firma dell'installer: non è stato scaricato"
 
-#: src/spola/app/updates.py:433
+#: src/spola/app/updates.py:499
 msgid "cancelled"
 msgstr "annullato"
 
-#: src/spola/app/updates.py:438 src/spola/app/updates.py:447
+#: src/spola/app/updates.py:504 src/spola/app/updates.py:539
+#: src/spola/app/updates.py:543
 msgid "the file downloaded does not match the release: not started"
 msgstr ""
 "il file scaricato non corrisponde alla versione pubblicata: non è stato "
 "avviato"
 
-#: src/spola/app/updates.py:455
-msgid "the installer is not signed by the project: not started"
-msgstr "l'installer non è firmato da Spola: non è stato avviato"
-
-#: src/spola/app/updates.py:460
+#: src/spola/app/updates.py:519
 #, python-brace-format
 msgid "download failed ({code})"
 msgstr "download non riuscito ({code})"
+
+#: src/spola/app/updates.py:551
+msgid "the installer is not signed by the project: not started"
+msgstr "l'installer non è firmato da Spola: non è stato avviato"
 
 #: src/spola/app/verify.py:76
 msgid "Koofr could not be reached."
@@ -1035,64 +1038,110 @@ msgid "The verification stopped with an error."
 msgstr "La verifica si è fermata con un errore."
 
 #. TRANSLATORS: a restored version next to the file, e.g. "report (version of 2026-10-17 12.30).odt"
-#: src/spola/app/versions.py:260
+#: src/spola/app/versions.py:249
 #, python-brace-format
 msgid "{stem} (version of {date}){ext}"
 msgstr "{stem} (versione del {date}){ext}"
 
-#: src/spola/cli.py:57
+#: src/spola/cli.py:68
 #, python-brace-format
 msgid "Cannot tell whether Spola is running ({error}): make sure it is not."
 msgstr ""
 "Impossibile sapere se Spola è in esecuzione ({error}): assicurati che non lo "
 "sia."
 
-#: src/spola/cli.py:85 src/spola/gui/window.py:2608
+#: src/spola/cli.py:99 src/spola/gui/window.py:2607
 msgid "Copied to Koofr"
 msgstr "Copiati su Koofr"
 
-#: src/spola/cli.py:86 src/spola/gui/window.py:2609
+#: src/spola/cli.py:100 src/spola/gui/window.py:2608
 msgid "Copied to this computer"
 msgstr "Copiati su questo computer"
 
-#: src/spola/cli.py:87 src/spola/gui/window.py:2612
+#: src/spola/cli.py:101 src/spola/gui/window.py:2611
 msgid ""
 "Replaced here by the newer Koofr version (the old one goes to the backup)"
 msgstr ""
 "Sostituiti qui dalla versione più recente su Koofr (la vecchia va nel backup)"
 
-#: src/spola/cli.py:88 src/spola/gui/window.py:2614
+#: src/spola/cli.py:102 src/spola/gui/window.py:2613
 msgid "Deleted here (moved to Spola's backup)"
 msgstr "Eliminati qui (spostati nel backup di Spola)"
 
-#: src/spola/cli.py:89 src/spola/gui/window.py:2615
+#: src/spola/cli.py:103 src/spola/gui/window.py:2614
 msgid "Deleted on Koofr"
 msgstr "Eliminati su Koofr"
 
-#: src/spola/cli.py:90 src/spola/gui/window.py:2616
+#: src/spola/cli.py:104 src/spola/gui/window.py:2615
 msgid "Changed on both sides: both versions are kept"
 msgstr "Cambiati da entrambe le parti: restano entrambe le versioni"
 
-#: src/spola/cli.py:91 src/spola/gui/window.py:2617
+#: src/spola/cli.py:105 src/spola/gui/window.py:2616
 msgid "Left out: Koofr does not accept these names (rename them to sync them)"
 msgstr ""
 "Lasciati fuori: Koofr non accetta questi nomi (rinominali per sincronizzarli)"
 
-#: src/spola/cli.py:97 src/spola/gui/plan_tree.py:31 src/spola/gui/ui.py:141
-#: src/spola/gui/window.py:1411
+#: src/spola/cli.py:107 src/spola/gui/window.py:2609
+msgid "Moved or renamed here: moved the same way on Koofr"
+msgstr "Spostati o rinominati qui: spostati allo stesso modo su Koofr"
+
+#: src/spola/cli.py:109 src/spola/gui/window.py:2610
+msgid "Moved or renamed on Koofr: moved the same way here"
+msgstr "Spostati o rinominati su Koofr: spostati allo stesso modo qui"
+
+#: src/spola/cli.py:115 src/spola/gui/plan_tree.py:31 src/spola/gui/ui.py:135
+#: src/spola/gui/window.py:1410
 #, python-brace-format
 msgid "{n} file"
 msgid_plural "{n} files"
 msgstr[0] "{n} file"
 msgstr[1] "{n} file"
 
-#: src/spola/cli.py:101 src/spola/cli.py:295 src/spola/gui/add_folder.py:244
-#: src/spola/gui/window.py:1334 src/spola/gui/window.py:2120
+#: src/spola/cli.py:119 src/spola/cli.py:393 src/spola/gui/add_folder.py:244
+#: src/spola/gui/window.py:1334 src/spola/gui/window.py:2119
 #, python-brace-format
 msgid "…and {n} more"
 msgstr "…e altri {n}"
 
-#: src/spola/cli.py:130 src/spola/cli.py:433
+#: src/spola/cli.py:190
+msgid ""
+"Stopping (the current transfers finish first; press Ctrl+C again to stop at "
+"once)…"
+msgstr ""
+"Arresto in corso (prima finiscono i trasferimenti in corso; premi di nuovo "
+"Ctrl+C per fermare subito)…"
+
+#: src/spola/cli.py:249 src/spola/gui/window.py:2553
+msgid "Public Links That Stop Working"
+msgstr "Link pubblici che smettono di funzionare"
+
+#: src/spola/cli.py:250 src/spola/gui/window.py:2554
+msgid ""
+"Koofr removes a public link together with the file or folder it points to. A "
+"new link has a different address: whoever has the old one needs the new one."
+msgstr ""
+"Koofr toglie un link pubblico insieme al file o alla cartella a cui punta. "
+"Un link nuovo ha un indirizzo diverso: chi ha quello vecchio ha bisogno di "
+"quello nuovo."
+
+#: src/spola/cli.py:254 src/spola/gui/sharing_dialog.py:383
+#: src/spola/gui/window.py:2557
+#, python-brace-format
+msgid "Opened {n} time"
+msgid_plural "Opened {n} times"
+msgstr[0] "Aperto {n} volta"
+msgstr[1] "Aperto {n} volte"
+
+#: src/spola/cli.py:256 src/spola/gui/window.py:2559
+#, python-brace-format
+msgid ""
+"Its files seem to be in “{folder}” now: after the sync, share that folder "
+"again."
+msgstr ""
+"I suoi file sembrano essere ora in «{folder}»: dopo la sincronizzazione, "
+"condividi di nuovo quella cartella."
+
+#: src/spola/cli.py:262
 #, python-brace-format
 msgid ""
 "Look at the preview (spola preview {id} --force) and confirm with: spola "
@@ -1101,43 +1150,40 @@ msgstr ""
 "Guarda l'anteprima (spola preview {id} --force) e conferma con: spola sync "
 "{id} --force"
 
-#: src/spola/cli.py:157
-msgid ""
-"Stopping (the current transfers finish first; press Ctrl+C again to stop at "
-"once)…"
-msgstr ""
-"Arresto in corso (prima finiscono i trasferimenti in corso; premi di nuovo "
-"Ctrl+C per fermare subito)…"
+#: src/spola/cli.py:265
+#, python-brace-format
+msgid "Repair with: spola repair {id}"
+msgstr "Ripara con: spola repair {id}"
 
-#: src/spola/cli.py:201
+#: src/spola/cli.py:299
 msgid "Keep folders in sync with Koofr."
 msgstr "Sincronizza le cartelle con Koofr."
 
-#: src/spola/cli.py:204
+#: src/spola/cli.py:302
 msgid "sign in with your Koofr e-mail and an app password"
 msgstr "accedi con la tua e-mail di Koofr e una password per applicazioni"
 
-#: src/spola/cli.py:205
+#: src/spola/cli.py:303
 msgid "remove the app password from the keyring"
 msgstr "rimuovi la password per applicazioni dal portachiavi"
 
-#: src/spola/cli.py:206
+#: src/spola/cli.py:304
 msgid "show the folder pairs"
 msgstr "mostra le coppie di cartelle"
 
-#: src/spola/cli.py:207
+#: src/spola/cli.py:305
 msgid "add a folder pair"
 msgstr "aggiungi una coppia di cartelle"
 
-#: src/spola/cli.py:210
+#: src/spola/cli.py:308
 msgid "forget a folder pair (no file is deleted)"
 msgstr "dimentica una coppia di cartelle (nessun file viene eliminato)"
 
-#: src/spola/cli.py:212
+#: src/spola/cli.py:310
 msgid "take over the folder pairs of Koofr Desktop (stopped first)"
 msgstr "rileva le coppie di cartelle di Koofr Desktop (prima va fermato)"
 
-#: src/spola/cli.py:213
+#: src/spola/cli.py:311
 #, python-format
 msgid ""
 "Koofr Desktop's config.json (default: ~/.koofr/config.json; on Windows, "
@@ -1146,7 +1192,7 @@ msgstr ""
 "il config.json di Koofr Desktop (predefinito: ~/.koofr/config.json; su "
 "Windows, koofr\\config.json in %%APPDATA%%)"
 
-#: src/spola/cli.py:214
+#: src/spola/cli.py:312
 msgid ""
 "Windows: take Spola's status and entries out of File Explorer (the "
 "uninstaller does it)"
@@ -1154,157 +1200,152 @@ msgstr ""
 "Windows: toglie da Esplora file lo stato e le voci di Spola (lo fa il "
 "programma di disinstallazione)"
 
-#: src/spola/cli.py:216
+#: src/spola/cli.py:314
 msgid "show what the next sync would do"
 msgstr "mostra cosa farebbe la prossima sincronizzazione"
 
-#: src/spola/cli.py:217
+#: src/spola/cli.py:315
 msgid "first alignment of a new pair (preview, then asks)"
 msgstr ""
 "primo allineamento di una nuova coppia (anteprima, poi chiede conferma)"
 
-#: src/spola/cli.py:218
+#: src/spola/cli.py:316
 msgid "new alignment after a critical error (preview, then asks)"
 msgstr ""
 "nuovo allineamento dopo un errore critico (anteprima, poi chiede conferma)"
 
-#: src/spola/cli.py:219
+#: src/spola/cli.py:317
 msgid "sync a pair now"
 msgstr "sincronizza subito una coppia"
 
-#: src/spola/cli.py:220
+#: src/spola/cli.py:318
 msgid "compare both sides by size and checksum, changing nothing"
 msgstr "confronta i due lati per dimensione e checksum, senza cambiare nulla"
 
-#: src/spola/cli.py:225
+#: src/spola/cli.py:323
 msgid "go past the safety checks (only after looking at the preview)"
 msgstr "supera i controlli di sicurezza (solo dopo aver guardato l'anteprima)"
 
-#: src/spola/cli.py:235
+#: src/spola/cli.py:333
 #, python-brace-format
 msgid "Settings: {what}"
 msgstr "Impostazioni: {what}"
 
-#: src/spola/cli.py:246
+#: src/spola/cli.py:344
 msgid "Spola is running: use its window, or quit it first."
 msgstr "Spola è in esecuzione: usa la sua finestra, oppure chiudila prima."
 
-#: src/spola/cli.py:250
+#: src/spola/cli.py:348
 #, python-brace-format
 msgid "Create an app password at {url}"
 msgstr "Crea una password per applicazioni su {url}"
 
-#: src/spola/cli.py:251
+#: src/spola/cli.py:349
 msgid "Koofr e-mail: "
 msgstr "E-mail di Koofr: "
 
-#: src/spola/cli.py:252
+#: src/spola/cli.py:350
 msgid "App password: "
 msgstr "Password per applicazioni: "
 
-#: src/spola/cli.py:265
+#: src/spola/cli.py:363
 #, python-brace-format
 msgid "Signed in. Free space: {free} GB"
 msgstr "Accesso effettuato. Spazio libero: {free} GB"
 
-#: src/spola/cli.py:272
+#: src/spola/cli.py:370
 msgid "Signed out."
 msgstr "Disconnesso."
 
-#: src/spola/cli.py:290 src/spola/cli.py:304
+#: src/spola/cli.py:388 src/spola/cli.py:402
 msgid "paused"
 msgstr "in pausa"
 
-#: src/spola/cli.py:290
+#: src/spola/cli.py:388
 msgid "to align"
 msgstr "da allineare"
 
-#: src/spola/cli.py:298
+#: src/spola/cli.py:396
 #, python-brace-format
 msgid "Added {n} pairs. Next: spola align <pair> for each, preview first."
 msgstr ""
 "Aggiunte {n} coppie. Prossimo passo: spola align <coppia> per ciascuna, "
 "prima l'anteprima."
 
-#: src/spola/cli.py:302
+#: src/spola/cli.py:400
 #, python-brace-format
 msgid "Account: {user}"
 msgstr "Account: {user}"
 
-#: src/spola/cli.py:304
+#: src/spola/cli.py:402
 msgid "active"
 msgstr "attiva"
 
-#: src/spola/cli.py:304
+#: src/spola/cli.py:402
 msgid "first alignment to confirm"
 msgstr "primo allineamento da confermare"
 
-#: src/spola/cli.py:309
+#: src/spola/cli.py:407
 #, python-brace-format
 msgid "{n} entries in the last synced state"
 msgstr "{n} voci nell'ultimo stato sincronizzato"
 
-#: src/spola/cli.py:329
+#: src/spola/cli.py:427
 #, python-brace-format
 msgid "Added [{id}]. Next: spola align {id}"
 msgstr "Aggiunta [{id}]. Prossimo passo: spola align {id}"
 
-#: src/spola/cli.py:334
+#: src/spola/cli.py:432
 #, python-brace-format
 msgid "No such pair: {key}"
 msgstr "Coppia inesistente: {key}"
 
-#: src/spola/cli.py:350
+#: src/spola/cli.py:448
 msgid "Removed. No file was deleted."
 msgstr "Rimossa. Nessun file è stato eliminato."
 
-#: src/spola/cli.py:355
+#: src/spola/cli.py:454
 msgid "Not signed in: run 'spola login'."
 msgstr "Accesso non effettuato: esegui 'spola login'."
 
-#: src/spola/cli.py:364
+#: src/spola/cli.py:465
 #, python-brace-format
 msgid "{n} file the same on both sides"
 msgid_plural "{n} files the same on both sides"
 msgstr[0] "{n} file uguale sui due lati"
 msgstr[1] "{n} file uguali sui due lati"
 
-#: src/spola/cli.py:366 src/spola/gui/window.py:1957
+#: src/spola/cli.py:467 src/spola/gui/window.py:1956
 msgid "Only on this computer"
 msgstr "Solo su questo computer"
 
-#: src/spola/cli.py:366 src/spola/gui/window.py:1957
+#: src/spola/cli.py:467 src/spola/gui/window.py:1956
 msgid "Only on Koofr"
 msgstr "Solo su Koofr"
 
-#: src/spola/cli.py:367 src/spola/gui/window.py:1958
+#: src/spola/cli.py:468 src/spola/gui/window.py:1957
 msgid "Different"
 msgstr "Diversi"
 
-#: src/spola/cli.py:367 src/spola/gui/window.py:1958
+#: src/spola/cli.py:468 src/spola/gui/window.py:1957
 msgid "Could not be compared"
 msgstr "Impossibile confrontarli"
 
-#: src/spola/cli.py:383
+#: src/spola/cli.py:486
 msgid "This pair is already aligned."
 msgstr "Questa coppia è già allineata."
 
-#: src/spola/cli.py:390
+#: src/spola/cli.py:491
 msgid "Go ahead?"
 msgstr "Procedo?"
 
-#: src/spola/cli.py:398
+#: src/spola/cli.py:495
 msgid "Aligned."
 msgstr "Allineata."
 
-#: src/spola/cli.py:410
+#: src/spola/cli.py:518
 msgid "Go past the safety checks and do this?"
 msgstr "Supero i controlli di sicurezza e procedo?"
-
-#: src/spola/cli.py:436
-#, python-brace-format
-msgid "Repair with: spola repair {id}"
-msgstr "Ripara con: spola repair {id}"
 
 #: src/spola/core/filetree.py:112
 msgid "the whole folder"
@@ -1351,18 +1392,18 @@ msgstr[1] "{done} di {total} file"
 msgid "{speed}/s"
 msgstr "{speed}/s"
 
-#: src/spola/core/progress.py:56
+#: src/spola/core/progress.py:62
 msgid "less than a minute left"
 msgstr "manca meno di un minuto"
 
-#: src/spola/core/progress.py:59
+#: src/spola/core/progress.py:65
 #, python-brace-format
 msgid "about {n} minute left"
 msgid_plural "about {n} minutes left"
 msgstr[0] "manca circa {n} minuto"
 msgstr[1] "mancano circa {n} minuti"
 
-#: src/spola/core/progress.py:61
+#: src/spola/core/progress.py:67
 #, python-brace-format
 msgid "about {n} hour left"
 msgid_plural "about {n} hours left"
@@ -1393,12 +1434,12 @@ msgstr "La password per applicazioni non è nel portachiavi: accedi di nuovo."
 #: src/spola/gui/add_folder.py:85 src/spola/gui/add_folder.py:368
 #: src/spola/gui/import_dialog.py:61 src/spola/gui/sharing_dialog.py:467
 #: src/spola/gui/sharing_dialog.py:482 src/spola/gui/sharing_dialog.py:638
-#: src/spola/gui/update_dialog.py:99 src/spola/gui/window.py:423
+#: src/spola/gui/update_dialog.py:102 src/spola/gui/window.py:423
 #: src/spola/gui/window.py:1173 src/spola/gui/window.py:1287
-#: src/spola/gui/window.py:1737 src/spola/gui/window.py:1744
-#: src/spola/gui/window.py:1780 src/spola/gui/window.py:2098
-#: src/spola/gui/window.py:2145 src/spola/gui/window.py:2370
-#: src/spola/gui/window.py:2444
+#: src/spola/gui/window.py:1736 src/spola/gui/window.py:1743
+#: src/spola/gui/window.py:1779 src/spola/gui/window.py:2097
+#: src/spola/gui/window.py:2144 src/spola/gui/window.py:2369
+#: src/spola/gui/window.py:2443
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -1558,16 +1599,16 @@ msgstr "Il controllo degli aggiornamenti non è riuscito: {error}"
 msgid "Spola {version} is up to date"
 msgstr "Spola {version} è aggiornato"
 
-#: src/spola/gui/application.py:326 src/spola/gui/window.py:140
+#: src/spola/gui/application.py:332 src/spola/gui/window.py:140
 #, python-brace-format
 msgid "Spola {version} is available"
 msgstr "È disponibile Spola {version}"
 
-#: src/spola/gui/application.py:327
+#: src/spola/gui/application.py:333
 msgid "Click to see what is new and update."
 msgstr "Clicca per vedere le novità e aggiornare."
 
-#: src/spola/gui/application.py:465
+#: src/spola/gui/application.py:471
 msgid ""
 "Share on Koofr works on one file or folder at a time. Select one, then "
 "choose it again."
@@ -1575,119 +1616,119 @@ msgstr ""
 "«Condividi su Koofr» funziona con un file o una cartella alla volta. "
 "Selezionane uno e scegli di nuovo la voce."
 
-#: src/spola/gui/application.py:620 src/spola/gui/window.py:773
+#: src/spola/gui/application.py:626 src/spola/gui/window.py:773
 #, python-brace-format
 msgid "Syncing “{name}”"
 msgstr "Sincronizzazione di «{name}»"
 
-#: src/spola/gui/application.py:622 src/spola/gui/window.py:773
+#: src/spola/gui/application.py:628 src/spola/gui/window.py:773
 msgid "Comparing the two sides…"
 msgstr "Confronto delle due parti…"
 
-#: src/spola/gui/application.py:639
+#: src/spola/gui/application.py:645
 msgid "Transferring Now"
 msgstr "In trasferimento"
 
-#: src/spola/gui/application.py:640
+#: src/spola/gui/application.py:646
 msgid "Recently Synced Files"
 msgstr "File sincronizzati di recente"
 
-#: src/spola/gui/application.py:641
+#: src/spola/gui/application.py:647
 msgid "No recently synced files"
 msgstr "Nessun file sincronizzato di recente"
 
-#: src/spola/gui/application.py:651 src/spola/gui/window.py:932
+#: src/spola/gui/application.py:657 src/spola/gui/window.py:932
 #: src/spola/gui/window.py:934 src/spola/gui/window.py:1066
-#: src/spola/gui/window.py:2026
+#: src/spola/gui/window.py:2025
 msgid "Sync Now"
 msgstr "Sincronizza ora"
 
-#: src/spola/gui/application.py:653 src/spola/gui/window.py:782
+#: src/spola/gui/application.py:659 src/spola/gui/window.py:782
 msgid "Resume"
 msgstr "Riprendi"
 
-#: src/spola/gui/application.py:653
+#: src/spola/gui/application.py:659
 msgid "Pause"
 msgstr "Metti in pausa"
 
-#: src/spola/gui/application.py:655
+#: src/spola/gui/application.py:661
 msgid "Open Spola"
 msgstr "Apri Spola"
 
-#: src/spola/gui/application.py:657 src/spola/gui/window.py:251
+#: src/spola/gui/application.py:663 src/spola/gui/window.py:251
 msgid "Quit"
 msgstr "Esci"
 
-#: src/spola/gui/application.py:762 src/spola/gui/application.py:769
+#: src/spola/gui/application.py:768 src/spola/gui/application.py:775
 #: src/spola/gui/window.py:670
 #, python-brace-format
 msgid "The preview of “{name}” is ready"
 msgstr "L'anteprima di “{name}” è pronta"
 
-#: src/spola/gui/application.py:763
+#: src/spola/gui/application.py:769
 #, python-brace-format
 msgid "“{name}”: {what}"
 msgstr "“{name}”: {what}"
 
-#: src/spola/gui/application.py:767 src/spola/gui/window.py:690
+#: src/spola/gui/application.py:773 src/spola/gui/window.py:690
 #, python-brace-format
 msgid "Conflicts in “{name}”"
 msgstr "Conflitti in «{name}»"
 
-#: src/spola/gui/application.py:768
+#: src/spola/gui/application.py:774
 #, python-brace-format
 msgid "Conflicts resolved in “{name}”"
 msgstr "Conflitti risolti in “{name}”"
 
-#: src/spola/gui/application.py:770 src/spola/gui/window.py:688
+#: src/spola/gui/application.py:776 src/spola/gui/window.py:688
 #, python-brace-format
 msgid "“{name}” is waiting for your confirmation"
 msgstr "«{name}» aspetta una tua conferma"
 
-#: src/spola/gui/application.py:771 src/spola/gui/window.py:687
+#: src/spola/gui/application.py:777 src/spola/gui/window.py:687
 #, python-brace-format
 msgid "“{name}” needs a repair"
 msgstr "«{name}» va riparata"
 
-#: src/spola/gui/application.py:772
+#: src/spola/gui/application.py:778
 #, python-brace-format
 msgid "“{name}” stopped to keep your files safe"
 msgstr "“{name}” si è fermata per proteggere i tuoi file"
 
-#: src/spola/gui/application.py:773 src/spola/gui/window.py:692
+#: src/spola/gui/application.py:779 src/spola/gui/window.py:692
 #, python-brace-format
 msgid "“{name}” cannot be synced"
 msgstr "«{name}» non si riesce a sincronizzare"
 
-#: src/spola/gui/application.py:774 src/spola/gui/window.py:691
+#: src/spola/gui/application.py:780 src/spola/gui/window.py:691
 #, python-brace-format
 msgid "Some files in “{name}” are not synced"
 msgstr "Alcuni file di «{name}» non sono sincronizzati"
 
-#: src/spola/gui/application.py:775
+#: src/spola/gui/application.py:781
 msgid "A word about Spola's settings"
 msgstr "Una parola sulle impostazioni di Spola"
 
-#: src/spola/gui/application.py:776
+#: src/spola/gui/application.py:782
 #, python-brace-format
 msgid "“{name}”: differences between this computer and Koofr"
 msgstr "“{name}”: differenze tra questo computer e Koofr"
 
-#: src/spola/gui/application.py:777
+#: src/spola/gui/application.py:783
 #, python-brace-format
 msgid "“{name}” verified"
 msgstr "“{name}” verificata"
 
-#: src/spola/gui/application.py:778
+#: src/spola/gui/application.py:784
 #, python-brace-format
 msgid "A public link in “{name}” no longer works"
 msgstr "Un link pubblico in «{name}» non funziona più"
 
-#: src/spola/gui/application.py:794
+#: src/spola/gui/application.py:800
 msgid "Share Again…"
 msgstr "Condividi di nuovo…"
 
-#: src/spola/gui/application.py:844 src/spola/gui/ui.py:106
+#: src/spola/gui/application.py:850 src/spola/gui/ui.py:100
 #: src/spola/gui/window.py:1062
 msgid "Stopping…"
 msgstr "Arresto in corso…"
@@ -2036,13 +2077,6 @@ msgstr "Proprietario"
 msgid "Access from {path}"
 msgstr "Accesso tramite {path}"
 
-#: src/spola/gui/sharing_dialog.py:383 src/spola/gui/window.py:2558
-#, python-brace-format
-msgid "Opened {n} time"
-msgid_plural "Opened {n} times"
-msgstr[0] "Aperto {n} volta"
-msgstr[1] "Aperto {n} volte"
-
 #: src/spola/gui/sharing_dialog.py:384
 msgid "Not opened yet"
 msgstr "Non ancora aperto"
@@ -2128,7 +2162,7 @@ msgid "Revoke Link"
 msgstr "Revoca link"
 
 #: src/spola/gui/sharing_dialog.py:507 src/spola/gui/sharing_dialog.py:596
-#: src/spola/gui/window.py:2148
+#: src/spola/gui/window.py:2147
 msgid "Save"
 msgstr "Salva"
 
@@ -2284,7 +2318,7 @@ msgid "Remove Access"
 msgstr "Rimuovi accesso"
 
 #: src/spola/gui/trash_search.py:53 src/spola/gui/window.py:1064
-#: src/spola/gui/window.py:1446
+#: src/spola/gui/window.py:1445
 msgid "Stop"
 msgstr "Ferma"
 
@@ -2311,121 +2345,121 @@ msgid_plural "{n} files of the account read so far"
 msgstr[0] "{n} file dell'account letto finora"
 msgstr[1] "{n} file dell'account letti finora"
 
-#: src/spola/gui/ui.py:81
+#: src/spola/gui/ui.py:75
 msgid "Up to date"
 msgstr "Aggiornata"
 
-#: src/spola/gui/ui.py:82
+#: src/spola/gui/ui.py:76
 msgid "Syncing"
 msgstr "In sincronizzazione"
 
-#: src/spola/gui/ui.py:83
+#: src/spola/gui/ui.py:77
 msgid "Changes waiting to be synced"
 msgstr "Modifiche in attesa di sincronizzazione"
 
-#: src/spola/gui/ui.py:86
+#: src/spola/gui/ui.py:80
 msgid "Error"
 msgstr "Errore"
 
-#: src/spola/gui/ui.py:87
+#: src/spola/gui/ui.py:81
 msgid "Needs repair"
 msgstr "Da riparare"
 
-#: src/spola/gui/ui.py:88
+#: src/spola/gui/ui.py:82
 msgid "Waiting for your confirmation"
 msgstr "In attesa della tua conferma"
 
-#: src/spola/gui/ui.py:89
+#: src/spola/gui/ui.py:83
 msgid "Conflicts to check"
 msgstr "Conflitti da controllare"
 
-#: src/spola/gui/ui.py:90
+#: src/spola/gui/ui.py:84
 msgid "Some files cannot be synced"
 msgstr "Alcuni file non si possono sincronizzare"
 
-#: src/spola/gui/ui.py:101
+#: src/spola/gui/ui.py:95
 msgid "Confirmed"
 msgstr "Confermata"
 
-#: src/spola/gui/ui.py:103
+#: src/spola/gui/ui.py:97
 msgid "No longer on Koofr"
 msgstr "Non c'è più su Koofr"
 
-#: src/spola/gui/ui.py:103
+#: src/spola/gui/ui.py:97
 msgid "Empty on Koofr"
 msgstr "Vuota su Koofr"
 
-#: src/spola/gui/ui.py:104
+#: src/spola/gui/ui.py:98
 msgid "Empty on this computer"
 msgstr "Vuota su questo computer"
 
-#: src/spola/gui/ui.py:135
+#: src/spola/gui/ui.py:129
 #, python-brace-format
 msgid "after “{name}”"
 msgstr "dopo «{name}»"
 
-#: src/spola/gui/ui.py:135
+#: src/spola/gui/ui.py:129
 #, python-brace-format
 msgid "It starts as soon as “{name}” is done."
 msgstr "Parte appena finisce «{name}»."
 
-#: src/spola/gui/ui.py:137
+#: src/spola/gui/ui.py:131
 msgid "starts after the sync in progress"
 msgstr "parte dopo la sincronizzazione in corso"
 
-#: src/spola/gui/ui.py:138
+#: src/spola/gui/ui.py:132
 msgid "It starts as soon as the sync in progress is done."
 msgstr "Parte appena finisce la sincronizzazione in corso."
 
-#: src/spola/gui/ui.py:144 src/spola/gui/ui.py:251
+#: src/spola/gui/ui.py:138 src/spola/gui/ui.py:245
 #, python-brace-format
 msgid "{n} file left out"
 msgid_plural "{n} files left out"
 msgstr[0] "{n} file non sincronizzato"
 msgstr[1] "{n} file non sincronizzati"
 
-#: src/spola/gui/ui.py:153
+#: src/spola/gui/ui.py:147
 msgid "large folder: some changes are picked up at the periodic check"
 msgstr ""
 "cartella grande: alcune modifiche vengono rilevate al controllo periodico"
 
-#: src/spola/gui/ui.py:154 src/spola/gui/ui.py:158
+#: src/spola/gui/ui.py:148 src/spola/gui/ui.py:152
 #, python-brace-format
 msgid "Last sync: {time}"
 msgstr "Ultima sincronizzazione: {time}"
 
-#: src/spola/gui/ui.py:171
+#: src/spola/gui/ui.py:165
 msgid "preparing the preview…"
 msgstr "preparo l'anteprima…"
 
-#: src/spola/gui/ui.py:176
+#: src/spola/gui/ui.py:170
 msgid "nothing to do"
 msgstr "niente da fare"
 
-#: src/spola/gui/ui.py:182
+#: src/spola/gui/ui.py:176
 msgid "not enough space on Koofr"
 msgstr "spazio insufficiente su Koofr"
 
-#: src/spola/gui/ui.py:213
+#: src/spola/gui/ui.py:207
 msgid "Home Folder"
 msgstr "Cartella home"
 
-#: src/spola/gui/ui.py:252
+#: src/spola/gui/ui.py:246
 #, python-brace-format
 msgid "nothing new to sync, {left_out}"
 msgstr "niente di nuovo da sincronizzare, {left_out}"
 
-#: src/spola/gui/ui.py:266 src/spola/gui/window.py:183
+#: src/spola/gui/ui.py:260 src/spola/gui/window.py:183
 #, python-brace-format
 msgid "“{name}”: {summary}"
 msgstr "«{name}»: {summary}"
 
-#: src/spola/gui/ui.py:272
+#: src/spola/gui/ui.py:266
 #, python-brace-format
 msgid "“{name}” was already up to date"
 msgstr "«{name}» era già aggiornata"
 
-#: src/spola/gui/ui.py:273
+#: src/spola/gui/ui.py:267
 #, python-brace-format
 msgid "{n} folder was already up to date"
 msgid_plural "{n} folders were already up to date"
@@ -2436,7 +2470,7 @@ msgstr[1] "{n} cartelle erano già aggiornate"
 msgid "Update Available"
 msgstr "Aggiornamento disponibile"
 
-#: src/spola/gui/update_dialog.py:38 src/spola/gui/update_dialog.py:131
+#: src/spola/gui/update_dialog.py:38 src/spola/gui/update_dialog.py:134
 msgid "Later"
 msgstr "Più tardi"
 
@@ -2472,36 +2506,40 @@ msgid "{app} {version} Is Available"
 msgstr "È disponibile {app} {version}"
 
 #: src/spola/gui/update_dialog.py:71
+msgid "Release notes in English"
+msgstr "Note in inglese"
+
+#: src/spola/gui/update_dialog.py:74
 msgid "What Is New"
 msgstr "Novità"
 
-#: src/spola/gui/update_dialog.py:79
+#: src/spola/gui/update_dialog.py:82
 msgid "Release Page"
 msgstr "Pagina della versione"
 
-#: src/spola/gui/update_dialog.py:79
+#: src/spola/gui/update_dialog.py:82
 msgid "This version on GitHub, with its files"
 msgstr "Questa versione su GitHub, con i suoi file"
 
-#: src/spola/gui/update_dialog.py:102
+#: src/spola/gui/update_dialog.py:105
 msgid "Downloading…"
 msgstr "Download in corso…"
 
-#: src/spola/gui/update_dialog.py:112
+#: src/spola/gui/update_dialog.py:115
 #, python-brace-format
 msgid "Download failed: {error}"
 msgstr "Download non riuscito: {error}"
 
-#: src/spola/gui/update_dialog.py:121
+#: src/spola/gui/update_dialog.py:124
 #, python-brace-format
 msgid "Downloading: {done} of {total} MB"
 msgstr "Download: {done} di {total} MB"
 
-#: src/spola/gui/update_dialog.py:141
+#: src/spola/gui/update_dialog.py:144
 msgid "Starting the installer…"
 msgstr "Avvio del programma di installazione…"
 
-#: src/spola/gui/update_dialog.py:148
+#: src/spola/gui/update_dialog.py:151
 #, python-brace-format
 msgid "Cannot start the installer: {error}"
 msgstr "Impossibile avviare il programma di installazione: {error}"
@@ -2523,7 +2561,7 @@ msgstr "Metti tutto in pausa"
 msgid "Import from Koofr Desktop…"
 msgstr "Importa da Koofr Desktop…"
 
-#: src/spola/gui/window.py:247 src/spola/gui/window.py:2182
+#: src/spola/gui/window.py:247 src/spola/gui/window.py:2181
 msgid "Preferences"
 msgstr "Preferenze"
 
@@ -2595,7 +2633,7 @@ msgstr ""
 "La sincronizzazione si ferma e la password per applicazioni viene tolta dal "
 "portachiavi. I tuoi file restano dove sono."
 
-#: src/spola/gui/window.py:424 src/spola/gui/window.py:2194
+#: src/spola/gui/window.py:424 src/spola/gui/window.py:2193
 msgid "Sign Out"
 msgstr "Esci dall'account"
 
@@ -2989,7 +3027,7 @@ msgstr "Apri cartella"
 msgid "Koofr"
 msgstr "Koofr"
 
-#: src/spola/gui/window.py:961 src/spola/gui/window.py:2201
+#: src/spola/gui/window.py:961 src/spola/gui/window.py:2200
 msgctxt "settings group"
 msgid "Syncing"
 msgstr "Sincronizzazione"
@@ -3008,15 +3046,15 @@ msgstr ""
 msgid "As in Preferences"
 msgstr "Come nelle Preferenze"
 
-#: src/spola/gui/window.py:966 src/spola/gui/window.py:2296
+#: src/spola/gui/window.py:966 src/spola/gui/window.py:2295
 msgid "Ask Me"
 msgstr "Chiedimelo"
 
-#: src/spola/gui/window.py:967 src/spola/gui/window.py:2296
+#: src/spola/gui/window.py:967 src/spola/gui/window.py:2295
 msgid "Keep the Newer Version"
 msgstr "Tieni la versione più recente"
 
-#: src/spola/gui/window.py:967 src/spola/gui/window.py:2297
+#: src/spola/gui/window.py:967 src/spola/gui/window.py:2296
 msgid "Keep Both Versions"
 msgstr "Tieni entrambe le versioni"
 
@@ -3033,11 +3071,11 @@ msgid "When a File Changes on Both Sides"
 msgstr "Quando un file cambia da tutte e due le parti"
 
 #: src/spola/gui/window.py:975 src/spola/gui/window.py:1185
-#: src/spola/gui/window.py:2295
+#: src/spola/gui/window.py:2294
 msgid "Conflicts"
 msgstr "Conflitti"
 
-#: src/spola/gui/window.py:977 src/spola/gui/window.py:2013
+#: src/spola/gui/window.py:977 src/spola/gui/window.py:2012
 msgid "Files Not Synced"
 msgstr "File non sincronizzati"
 
@@ -3049,8 +3087,8 @@ msgstr "Anteprima della prossima sincronizzazione"
 msgid "What the next sync would do, without changing anything"
 msgstr "Cosa farebbe la prossima sincronizzazione, senza cambiare nulla"
 
-#: src/spola/gui/window.py:981 src/spola/gui/window.py:1888
-#: src/spola/gui/window.py:1906
+#: src/spola/gui/window.py:981 src/spola/gui/window.py:1887
+#: src/spola/gui/window.py:1905
 msgid "Verify Both Sides"
 msgstr "Verifica i due lati"
 
@@ -3058,7 +3096,7 @@ msgstr "Verifica i due lati"
 msgid "Compare sizes and checksums here and on Koofr. Nothing is changed."
 msgstr "Confronta dimensioni e checksum qui e su Koofr. Niente viene cambiato."
 
-#: src/spola/gui/window.py:984 src/spola/gui/window.py:2140
+#: src/spola/gui/window.py:984 src/spola/gui/window.py:2139
 msgid "Exclusions"
 msgstr "Esclusioni"
 
@@ -3095,11 +3133,11 @@ msgstr ""
 "questi nomi per i dispositivi."
 
 #: src/spola/gui/window.py:998 src/spola/gui/window.py:999
-#: src/spola/gui/window.py:1810
+#: src/spola/gui/window.py:1809
 msgid "Kept Copies"
 msgstr "Copie conservate"
 
-#: src/spola/gui/window.py:1001 src/spola/gui/window.py:1567
+#: src/spola/gui/window.py:1001 src/spola/gui/window.py:1566
 msgid "Recently Deleted Files"
 msgstr "File eliminati di recente"
 
@@ -3167,7 +3205,7 @@ msgstr[1] ""
 "conserva la vecchia copia per {n} giorni (Preferenze), poi la elimina; Koofr "
 "conserva da sé le versioni precedenti dei file sostituiti lì."
 
-#: src/spola/gui/window.py:1146 src/spola/gui/window.py:1851
+#: src/spola/gui/window.py:1146 src/spola/gui/window.py:1850
 #, python-brace-format
 msgid "{n} copy"
 msgid_plural "{n} copies"
@@ -3214,8 +3252,8 @@ msgstr ""
 msgid "No conflicts left."
 msgstr "Nessun conflitto rimasto."
 
-#: src/spola/gui/window.py:1223 src/spola/gui/window.py:1983
-#: src/spola/gui/window.py:2067 src/spola/gui/window.py:2664
+#: src/spola/gui/window.py:1223 src/spola/gui/window.py:1982
+#: src/spola/gui/window.py:2066 src/spola/gui/window.py:2663
 msgid "Show in the file manager"
 msgstr "Mostra nel gestore di file"
 
@@ -3310,12 +3348,12 @@ msgid_plural "{n} files are left to you: the rule cannot decide them."
 msgstr[0] "{n} file resta a te: la regola non sa decidere."
 msgstr[1] "{n} file restano a te: la regola non sa decidere."
 
-#: src/spola/gui/window.py:1363 src/spola/gui/window.py:1745
-#: src/spola/gui/window.py:1781
+#: src/spola/gui/window.py:1363 src/spola/gui/window.py:1744
+#: src/spola/gui/window.py:1780
 msgid "Restore"
 msgstr "Ripristina"
 
-#: src/spola/gui/window.py:1372 src/spola/gui/window.py:1670
+#: src/spola/gui/window.py:1372 src/spola/gui/window.py:1669
 msgid ""
 "Koofr's trash is searched across the whole account. Results arrive a page at "
 "a time; you can stop and continue the search."
@@ -3323,7 +3361,7 @@ msgstr ""
 "La ricerca nel cestino Koofr riguarda tutto l'account. I risultati arrivano "
 "una pagina alla volta; puoi interrompere e riprendere la ricerca."
 
-#: src/spola/gui/window.py:1401
+#: src/spola/gui/window.py:1400
 msgid ""
 "Files of this folder deleted on Koofr and still in its trash, grouped by "
 "when they were deleted. Only the deletion you choose comes back."
@@ -3332,20 +3370,20 @@ msgstr ""
 "raggruppati per quando sono stati eliminati. Torna solo l'eliminazione che "
 "scegli."
 
-#: src/spola/gui/window.py:1404
+#: src/spola/gui/window.py:1403
 msgid "Koofr's trash could not be read"
 msgstr "Impossibile leggere il cestino di Koofr"
 
-#: src/spola/gui/window.py:1406 src/spola/gui/window.py:1677
+#: src/spola/gui/window.py:1405 src/spola/gui/window.py:1676
 msgid "Nothing of this folder is in Koofr's trash."
 msgstr "Nel cestino di Koofr non c'è niente di questa cartella."
 
-#: src/spola/gui/window.py:1434 src/spola/gui/window.py:1790
+#: src/spola/gui/window.py:1433 src/spola/gui/window.py:1789
 msgid "Wait for the sync of this folder to finish, then try again."
 msgstr ""
 "Aspetta che finisca la sincronizzazione di questa cartella, poi riprova."
 
-#: src/spola/gui/window.py:1439
+#: src/spola/gui/window.py:1438
 msgid ""
 "Koofr restores about a thousand files a minute. You can close this window: "
 "the restore goes on, and the folder does not sync until it is done."
@@ -3353,39 +3391,39 @@ msgstr ""
 "Koofr ripristina circa mille file al minuto. Puoi chiudere questa finestra: "
 "il ripristino continua, e la cartella non si sincronizza finché non è finito."
 
-#: src/spola/gui/window.py:1441
+#: src/spola/gui/window.py:1440
 msgid "Restoring…"
 msgstr "Ripristino…"
 
-#: src/spola/gui/window.py:1454
+#: src/spola/gui/window.py:1453
 #, python-brace-format
 msgid "Restoring: {n} of {total} files"
 msgstr "Ripristino: {n} di {total} file"
 
-#: src/spola/gui/window.py:1461
+#: src/spola/gui/window.py:1460
 #, python-brace-format
 msgid "The restore stopped: {error}"
 msgstr "Il ripristino si è fermato: {error}"
 
-#: src/spola/gui/window.py:1463
+#: src/spola/gui/window.py:1462
 #, python-brace-format
 msgid "{n} file restored."
 msgid_plural "{n} files restored."
 msgstr[0] "{n} file ripristinato."
 msgstr[1] "{n} file ripristinati."
 
-#: src/spola/gui/window.py:1466
+#: src/spola/gui/window.py:1465
 #, python-brace-format
 msgid "{n} file is still in the trash: try again."
 msgid_plural "{n} files are still in the trash: try again."
 msgstr[0] "{n} file è ancora nel cestino: riprova."
 msgstr[1] "{n} file sono ancora nel cestino: riprova."
 
-#: src/spola/gui/window.py:1470
+#: src/spola/gui/window.py:1469
 msgid "Stopped: the rest is still in the trash."
 msgstr "Fermato: il resto è ancora nel cestino."
 
-#: src/spola/gui/window.py:1473
+#: src/spola/gui/window.py:1472
 #, python-brace-format
 msgid ""
 "Koofr gives restored files today's date. The {n} file identical to the one "
@@ -3404,51 +3442,51 @@ msgstr[1] ""
 "di questo computer vengono ricaricati con le loro date: se sono l'intera "
 "cartella, Spola prima chiede conferma."
 
-#: src/spola/gui/window.py:1499
+#: src/spola/gui/window.py:1498
 msgid "Windows File History"
 msgstr "Cronologia file di Windows"
 
-#: src/spola/gui/window.py:1504
+#: src/spola/gui/window.py:1503
 msgid "replaced by a sync"
 msgstr "sostituito da una sincronizzazione"
 
-#: src/spola/gui/window.py:1505
+#: src/spola/gui/window.py:1504
 msgid "deleted here by a sync (deleted on Koofr)"
 msgstr "eliminato qui da una sincronizzazione (eliminato su Koofr)"
 
-#: src/spola/gui/window.py:1506
+#: src/spola/gui/window.py:1505
 msgid "replaced by an alignment"
 msgstr "sostituito da un allineamento"
 
-#: src/spola/gui/window.py:1507
+#: src/spola/gui/window.py:1506
 msgid "version not kept of a conflict"
 msgstr "versione non tenuta di un conflitto"
 
-#: src/spola/gui/window.py:1508
+#: src/spola/gui/window.py:1507
 msgid "set aside when a version was restored"
 msgstr "messo da parte ripristinando una versione"
 
-#: src/spola/gui/window.py:1519
+#: src/spola/gui/window.py:1518
 #, python-brace-format
 msgid "local copy, kept until {date}"
 msgstr "copia locale, conservata fino al {date}"
 
-#: src/spola/gui/window.py:1551
+#: src/spola/gui/window.py:1550
 #, python-brace-format
 msgid "“{name}” is a program or a shortcut: shown in its folder, not opened"
 msgstr ""
 "«{name}» è un programma o un collegamento: mostrato nella sua cartella, non "
 "aperto"
 
-#: src/spola/gui/window.py:1567
+#: src/spola/gui/window.py:1566
 msgid "Previous Versions"
 msgstr "Versioni precedenti"
 
-#: src/spola/gui/window.py:1588 src/spola/gui/window.py:1815
+#: src/spola/gui/window.py:1587 src/spola/gui/window.py:1814
 msgid "Search by name"
 msgstr "Cerca per nome"
 
-#: src/spola/gui/window.py:1630
+#: src/spola/gui/window.py:1629
 #, python-brace-format
 msgid ""
 "Copies Spola kept of this file when a sync replaced it, or when a conflict "
@@ -3460,11 +3498,11 @@ msgstr ""
 "ognuna resta {n} giorni. Ciò che ripristini è una modifica nella cartella "
 "sincronizzata: la prossima sincronizzazione la porta su Koofr."
 
-#: src/spola/gui/window.py:1634
+#: src/spola/gui/window.py:1633
 msgid "No copy of this file is kept."
 msgstr "Nessuna copia conservata di questo file."
 
-#: src/spola/gui/window.py:1635
+#: src/spola/gui/window.py:1634
 #, python-brace-format
 msgid ""
 "Spola keeps a copy when a sync replaces or deletes a file here. Older "
@@ -3475,11 +3513,11 @@ msgstr ""
 "un file qui. Le versioni precedenti delle tue modifiche non vengono "
 "conservate: per quelle serve un programma di backup come {program}."
 
-#: src/spola/gui/window.py:1644
+#: src/spola/gui/window.py:1643
 msgid "Kept on This Computer"
 msgstr "Conservati su questo computer"
 
-#: src/spola/gui/window.py:1645
+#: src/spola/gui/window.py:1644
 #, python-brace-format
 msgid ""
 "Files a sync deleted here because they were deleted on Koofr; each copy "
@@ -3490,15 +3528,15 @@ msgstr ""
 "copia resta {n} giorni. Un file ripristinato torna al suo posto, e la "
 "prossima sincronizzazione lo porta su Koofr."
 
-#: src/spola/gui/window.py:1648
+#: src/spola/gui/window.py:1647
 msgid "No copy of a deleted file is kept here."
 msgstr "Qui non è conservata nessuna copia di file eliminati."
 
-#: src/spola/gui/window.py:1666
+#: src/spola/gui/window.py:1665
 msgid "In Koofr's Trash"
 msgstr "Nel cestino di Koofr"
 
-#: src/spola/gui/window.py:1667
+#: src/spola/gui/window.py:1666
 msgid ""
 "Files deleted on any computer or on the web, kept by Koofr for 30 days. A "
 "file you deleted here is first in this computer's wastebasket, and reaches "
@@ -3510,26 +3548,26 @@ msgstr ""
 "computer, e arriva nel cestino di Koofr con la prossima sincronizzazione. Un "
 "file ripristinato torna qui con la sincronizzazione successiva al ripristino."
 
-#: src/spola/gui/window.py:1681
+#: src/spola/gui/window.py:1680
 #, python-brace-format
 msgid "deleted {date}"
 msgstr "eliminato il {date}"
 
-#: src/spola/gui/window.py:1682
+#: src/spola/gui/window.py:1681
 #, python-brace-format
 msgid "in Koofr's trash until {date}"
 msgstr "nel cestino di Koofr fino al {date}"
 
-#: src/spola/gui/window.py:1719
+#: src/spola/gui/window.py:1718
 msgid "Open a Copy"
 msgstr "Apri una copia"
 
-#: src/spola/gui/window.py:1732
+#: src/spola/gui/window.py:1731
 #, python-brace-format
 msgid "Restore the version of {time}?"
 msgstr "Ripristinare la versione del {time}?"
 
-#: src/spola/gui/window.py:1734
+#: src/spola/gui/window.py:1733
 #, python-brace-format
 msgid ""
 "As a copy, it goes next to “{name}”, which stays as it is. Replacing it, the "
@@ -3541,43 +3579,43 @@ msgstr ""
 "indietro da questo elenco. In entrambi i casi, la prossima sincronizzazione "
 "porta la modifica su Koofr."
 
-#: src/spola/gui/window.py:1738
+#: src/spola/gui/window.py:1737
 msgid "Replace the Current File"
 msgstr "Sostituisci il file attuale"
 
-#: src/spola/gui/window.py:1739
+#: src/spola/gui/window.py:1738
 msgid "Restore as a Copy"
 msgstr "Ripristina come copia"
 
-#: src/spola/gui/window.py:1743
+#: src/spola/gui/window.py:1742
 #, python-brace-format
 msgid "“{name}” goes back in its place; the next sync uploads it to Koofr."
 msgstr ""
 "“{name}” torna al suo posto; la prossima sincronizzazione lo porta su Koofr."
 
-#: src/spola/gui/window.py:1753
+#: src/spola/gui/window.py:1752
 #, python-brace-format
 msgid "Restored: {path}. The next sync uploads it to Koofr."
 msgstr "Ripristinato: {path}. La prossima sincronizzazione lo porta su Koofr."
 
-#: src/spola/gui/window.py:1778
+#: src/spola/gui/window.py:1777
 #, python-brace-format
 msgid "Restore “{name}” from Koofr's trash?"
 msgstr "Ripristinare “{name}” dal cestino di Koofr?"
 
-#: src/spola/gui/window.py:1779
+#: src/spola/gui/window.py:1778
 msgid ""
 "The file goes back in its folder on Koofr, and the next sync brings it here."
 msgstr ""
 "Il file torna nella sua cartella su Koofr, e la prossima sincronizzazione lo "
 "porta qui."
 
-#: src/spola/gui/window.py:1796
+#: src/spola/gui/window.py:1795
 msgid "Restored from Koofr's trash: the next sync brings it here."
 msgstr ""
 "Ripristinato dal cestino di Koofr: la prossima sincronizzazione lo porta qui."
 
-#: src/spola/gui/window.py:1841
+#: src/spola/gui/window.py:1840
 #, python-brace-format
 msgid ""
 "Each copy stays {n} day, then the retention deletes it; Koofr keeps its own "
@@ -3592,70 +3630,70 @@ msgstr[1] ""
 "Ogni copia resta {n} giorni, poi la pulizia la elimina; Koofr conserva da sé "
 "le versioni precedenti dei file sostituiti lì."
 
-#: src/spola/gui/window.py:1847
+#: src/spola/gui/window.py:1846
 msgid "No copy matches."
 msgstr "Nessuna copia corrisponde."
 
-#: src/spola/gui/window.py:1847
+#: src/spola/gui/window.py:1846
 msgid "No copy is kept."
 msgstr "Nessuna copia conservata."
 
-#: src/spola/gui/window.py:1852
+#: src/spola/gui/window.py:1851
 #, python-brace-format
 msgid "newest {time}"
 msgstr "la più recente del {time}"
 
-#: src/spola/gui/window.py:1854
+#: src/spola/gui/window.py:1853
 msgid "no longer in the folder"
 msgstr "non più nella cartella"
 
-#: src/spola/gui/window.py:1878
+#: src/spola/gui/window.py:1877
 #, python-brace-format
 msgid "{n} difference"
 msgid_plural "{n} differences"
 msgstr[0] "{n} differenza"
 msgstr[1] "{n} differenze"
 
-#: src/spola/gui/window.py:1878
+#: src/spola/gui/window.py:1877
 msgid "the same on both sides"
 msgstr "uguali sui due lati"
 
-#: src/spola/gui/window.py:1893
+#: src/spola/gui/window.py:1892
 msgid "Verify Again"
 msgstr "Verifica di nuovo"
 
-#: src/spola/gui/window.py:1899
+#: src/spola/gui/window.py:1898
 msgid "Comparing…"
 msgstr "Confronto in corso…"
 
-#: src/spola/gui/window.py:1936 src/spola/gui/window.py:2507
+#: src/spola/gui/window.py:1935 src/spola/gui/window.py:2506
 msgid "Waiting for this folder's sync to finish…"
 msgstr "Aspetto che finisca la sincronizzazione di questa cartella…"
 
-#: src/spola/gui/window.py:1937 src/spola/gui/window.py:2508
+#: src/spola/gui/window.py:1936 src/spola/gui/window.py:2507
 msgid "Waiting for another preview to finish…"
 msgstr "Aspetto che finisca un'altra anteprima…"
 
-#: src/spola/gui/window.py:1939 src/spola/gui/window.py:2510
+#: src/spola/gui/window.py:1938 src/spola/gui/window.py:2509
 msgid "Looking at the files on this computer…"
 msgstr "Guardo i file di questo computer…"
 
-#: src/spola/gui/window.py:1942
+#: src/spola/gui/window.py:1941
 #, python-brace-format
 msgid "{n} file compared"
 msgid_plural "{n} files compared"
 msgstr[0] "{n} file confrontato"
 msgstr[1] "{n} file confrontati"
 
-#: src/spola/gui/window.py:1952
+#: src/spola/gui/window.py:1951
 msgid "The verification failed"
 msgstr "La verifica non è riuscita"
 
-#: src/spola/gui/window.py:1963
+#: src/spola/gui/window.py:1962
 msgid "Sizes and checksums match. Nothing was changed."
 msgstr "Dimensioni e checksum coincidono. Niente è stato cambiato."
 
-#: src/spola/gui/window.py:1968
+#: src/spola/gui/window.py:1967
 #, python-brace-format
 msgid ""
 "{n} file is the same on both sides; these differ. Nothing was changed: the "
@@ -3672,20 +3710,20 @@ msgstr[1] ""
 "cambiato: l'anteprima della prossima sincronizzazione dice cosa farebbe con "
 "loro."
 
-#: src/spola/gui/window.py:1987
+#: src/spola/gui/window.py:1986
 msgid "Files changed since: verify again for the current picture."
 msgstr ""
 "Da allora dei file sono cambiati: verifica di nuovo per il quadro attuale."
 
-#: src/spola/gui/window.py:2017
+#: src/spola/gui/window.py:2016
 msgid "Rename All…"
 msgstr "Rinomina tutti…"
 
-#: src/spola/gui/window.py:2026
+#: src/spola/gui/window.py:2025
 msgid "Look at the names again and sync"
 msgstr "Ricontrolla i nomi e sincronizza"
 
-#: src/spola/gui/window.py:2060
+#: src/spola/gui/window.py:2059
 msgid ""
 "Koofr does not accept these names, so Spola leaves them out and syncs the "
 "rest. Rename them and they are synced at the next run. Nothing is deleted."
@@ -3694,26 +3732,26 @@ msgstr ""
 "resto. Rinominali e verranno sincronizzati al prossimo giro. Non viene "
 "eliminato nulla."
 
-#: src/spola/gui/window.py:2063
+#: src/spola/gui/window.py:2062
 msgid "Every name is accepted now."
 msgstr "Ora tutti i nomi sono accettati."
 
-#: src/spola/gui/window.py:2083 src/spola/gui/window.py:2720
+#: src/spola/gui/window.py:2082 src/spola/gui/window.py:2719
 #, python-brace-format
 msgid "{n} file renamed"
 msgid_plural "{n} files renamed"
 msgstr[0] "{n} file rinominato"
 msgstr[1] "{n} file rinominati"
 
-#: src/spola/gui/window.py:2092
+#: src/spola/gui/window.py:2091
 msgid "Rename Files"
 msgstr "Rinomina i file"
 
-#: src/spola/gui/window.py:2101
+#: src/spola/gui/window.py:2100
 msgid "Rename"
 msgstr "Rinomina"
 
-#: src/spola/gui/window.py:2108
+#: src/spola/gui/window.py:2107
 msgid ""
 "Spola renames them on this computer so that Koofr accepts them, then syncs "
 "them. Nothing is deleted."
@@ -3721,20 +3759,20 @@ msgstr ""
 "Spola li rinomina su questo computer perché Koofr li accetti, poi li "
 "sincronizza. Non si cancella niente."
 
-#: src/spola/gui/window.py:2111
+#: src/spola/gui/window.py:2110
 #, python-brace-format
 msgid "New name: “{name}”"
 msgstr "Nuovo nome: “{name}”"
 
-#: src/spola/gui/window.py:2113
+#: src/spola/gui/window.py:2112
 msgid "No name to suggest: the path is too long, shorten it yourself."
 msgstr "Nessun nome da proporre: il percorso è troppo lungo, accorcialo tu."
 
-#: src/spola/gui/window.py:2115
+#: src/spola/gui/window.py:2114
 msgid "No name to suggest: rename it yourself."
 msgstr "Nessun nome da proporre: rinominalo tu."
 
-#: src/spola/gui/window.py:2155
+#: src/spola/gui/window.py:2154
 msgid ""
 "One pattern per line, with “- ” in front: a name, a *.ext, or folder/** for "
 "a whole folder. Excluded files are never deleted on either side. Changing "
@@ -3745,42 +3783,42 @@ msgstr ""
 "nessuna delle due parti. Cambiare le esclusioni richiede un nuovo "
 "allineamento della coppia, mostrato prima in anteprima."
 
-#: src/spola/gui/window.py:2172
+#: src/spola/gui/window.py:2171
 #, python-brace-format
 msgid "The exclusions could not be saved: {error}"
 msgstr "Non è stato possibile salvare le esclusioni: {error}"
 
-#: src/spola/gui/window.py:2190
+#: src/spola/gui/window.py:2189
 msgid "Account"
 msgstr "Account"
 
-#: src/spola/gui/window.py:2192
+#: src/spola/gui/window.py:2191
 msgid "Not signed in"
 msgstr "Accesso non effettuato"
 
-#: src/spola/gui/window.py:2202
+#: src/spola/gui/window.py:2201
 msgid "Pause on metered connections"
 msgstr "Metti in pausa sulle connessioni a consumo"
 
-#: src/spola/gui/window.py:2205
+#: src/spola/gui/window.py:2204
 msgid "Pause in power saver mode"
 msgstr "Metti in pausa con il risparmio energetico"
 
-#: src/spola/gui/window.py:2208
+#: src/spola/gui/window.py:2207
 msgid "Keep the computer awake while syncing"
 msgstr "Tieni sveglio il computer durante la sincronizzazione"
 
-#: src/spola/gui/window.py:2209
+#: src/spola/gui/window.py:2208
 msgid "No sleep, lid closed or not, until the sync is done"
 msgstr ""
 "Niente sospensione, coperchio chiuso o no, finché la sincronizzazione non è "
 "finita"
 
-#: src/spola/gui/window.py:2213
+#: src/spola/gui/window.py:2212
 msgid "Icon in the notification area"
 msgstr "Icona nell'area di notifica"
 
-#: src/spola/gui/window.py:2214
+#: src/spola/gui/window.py:2213
 msgid ""
 "Off when a widget of the desktop shows Spola's status instead, like the "
 "Noctalia plugin"
@@ -3788,52 +3826,52 @@ msgstr ""
 "Da spegnere quando lo stato di Spola lo mostra un widget del desktop, come "
 "il plugin per Noctalia"
 
-#: src/spola/gui/window.py:2220
+#: src/spola/gui/window.py:2219
 msgid "Speed Limits"
 msgstr "Limiti di velocità"
 
-#: src/spola/gui/window.py:2220
+#: src/spola/gui/window.py:2219
 msgid "In KB/s; 0 means no limit. Applied from the next sync."
 msgstr ""
 "In KB/s; 0 significa nessun limite. Vale dalla prossima sincronizzazione."
 
-#: src/spola/gui/window.py:2221
+#: src/spola/gui/window.py:2220
 msgid "Upload to Koofr"
 msgstr "Caricamento su Koofr"
 
-#: src/spola/gui/window.py:2221
+#: src/spola/gui/window.py:2220
 msgid "Download from Koofr"
 msgstr "Scaricamento da Koofr"
 
-#: src/spola/gui/window.py:2229
+#: src/spola/gui/window.py:2228
 msgid "Startup"
 msgstr "Avvio"
 
-#: src/spola/gui/window.py:2230
+#: src/spola/gui/window.py:2229
 msgid "Start at login"
 msgstr "Avvia all'accesso"
 
-#: src/spola/gui/window.py:2230
+#: src/spola/gui/window.py:2229
 msgid "In the background, with the tray icon only"
 msgstr "In background, con la sola icona nel tray"
 
-#: src/spola/gui/window.py:2235
+#: src/spola/gui/window.py:2234
 msgid "Check for updates"
 msgstr "Controlla gli aggiornamenti"
 
-#: src/spola/gui/window.py:2235
+#: src/spola/gui/window.py:2234
 msgid "Every 4 hours at most, from Spola's releases"
 msgstr "Al massimo ogni 4 ore, tra le versioni pubblicate di Spola"
 
-#: src/spola/gui/window.py:2241
+#: src/spola/gui/window.py:2240
 msgid "File Manager"
 msgstr "Gestore di file"
 
-#: src/spola/gui/window.py:2243
+#: src/spola/gui/window.py:2242
 msgid "Show sync status in File Explorer"
 msgstr "Mostra lo stato di sincronizzazione in Esplora file"
 
-#: src/spola/gui/window.py:2244
+#: src/spola/gui/window.py:2243
 msgid ""
 "A tick on what is in sync, arrows on what waits for a sync, as for OneDrive; "
 "the synced folders in the navigation pane"
@@ -3842,19 +3880,19 @@ msgstr ""
 "sincronizzazione, come per OneDrive; le cartelle sincronizzate nel riquadro "
 "di spostamento"
 
-#: src/spola/gui/window.py:2249
+#: src/spola/gui/window.py:2248
 msgid "Koofr entries in File Explorer's menu"
 msgstr "Voci di Koofr nel menu di Esplora file"
 
-#: src/spola/gui/window.py:2250
+#: src/spola/gui/window.py:2249
 msgid "“Open on Koofr” and “Share…”, in the synced folders"
 msgstr "«Apri su Koofr» e «Condividi…», nelle cartelle sincronizzate"
 
-#: src/spola/gui/window.py:2259
+#: src/spola/gui/window.py:2258
 msgid "Show sync status in the file manager"
 msgstr "Mostra lo stato della sincronizzazione nel gestore di file"
 
-#: src/spola/gui/window.py:2260
+#: src/spola/gui/window.py:2259
 msgid ""
 "Emblems and a Koofr menu in Files, Nemo and Caja; the Koofr menu in Dolphin "
 "and Thunar. Restart the file manager to apply."
@@ -3862,11 +3900,11 @@ msgstr ""
 "Emblemi e un menu Koofr in File, Nemo e Caja; il menu Koofr in Dolphin e "
 "Thunar. Riavvia il gestore di file per applicare."
 
-#: src/spola/gui/window.py:2267
+#: src/spola/gui/window.py:2266
 msgid "Backups"
 msgstr "Backup"
 
-#: src/spola/gui/window.py:2268
+#: src/spola/gui/window.py:2267
 #, python-brace-format
 msgid ""
 "When a sync replaces or deletes a file here, Spola keeps the old copy for "
@@ -3880,19 +3918,19 @@ msgstr ""
 "è un programma di backup: per le versioni precedenti delle tue modifiche "
 "usane uno come {program}."
 
-#: src/spola/gui/window.py:2272
+#: src/spola/gui/window.py:2271
 msgid "Keep replaced and deleted files for"
 msgstr "Conserva i file sostituiti ed eliminati per"
 
-#: src/spola/gui/window.py:2273
+#: src/spola/gui/window.py:2272
 msgid "Days, in Spola’s local backup"
 msgstr "Giorni, nel backup locale di Spola"
 
-#: src/spola/gui/window.py:2298
+#: src/spola/gui/window.py:2297
 msgid "When a file changes on both sides"
 msgstr "Quando un file cambia da tutte e due le parti"
 
-#: src/spola/gui/window.py:2299
+#: src/spola/gui/window.py:2298
 msgid ""
 "Applied to new conflicts after each sync; a folder can have its own rule. A "
 "version that is not kept stays among the folder's kept copies."
@@ -3901,28 +3939,28 @@ msgstr ""
 "avere una regola sua. La versione scartata resta tra le copie conservate "
 "della cartella."
 
-#: src/spola/gui/window.py:2305
+#: src/spola/gui/window.py:2304
 msgid "Desktop language"
 msgstr "Lingua del desktop"
 
-#: src/spola/gui/window.py:2306
+#: src/spola/gui/window.py:2305
 msgid "Language of the conflict copies’ names"
 msgstr "Lingua dei nomi delle copie in conflitto"
 
-#: src/spola/gui/window.py:2307
+#: src/spola/gui/window.py:2306
 msgid "For example report.conflict-local-2026-10-10-1.odt"
 msgstr "Per esempio relazione.conflitto-locale-2026-10-10-1.odt"
 
-#: src/spola/gui/window.py:2330
+#: src/spola/gui/window.py:2329
 #, python-brace-format
 msgid "{used} used of {total}"
 msgstr "{used} usati su {total}"
 
-#: src/spola/gui/window.py:2365
+#: src/spola/gui/window.py:2364
 msgid "Delete Older Backups?"
 msgstr "Eliminare i backup più vecchi?"
 
-#: src/spola/gui/window.py:2366
+#: src/spola/gui/window.py:2365
 #, python-brace-format
 msgid ""
 "{n} backup older than {days} days is deleted at once: {size} of files "
@@ -3937,93 +3975,63 @@ msgstr[1] ""
 "{n} backup più vecchi di {days} giorni vengono eliminati subito: {size} di "
 "file sostituiti o eliminati da sincronizzazioni passate."
 
-#: src/spola/gui/window.py:2371
+#: src/spola/gui/window.py:2370
 msgid "Delete"
 msgstr "Elimina"
 
-#: src/spola/gui/window.py:2419
+#: src/spola/gui/window.py:2418
 msgid "Restart the file manager to apply (it keeps running until then)"
 msgstr ""
 "Riavvia il gestore di file per applicare (fino ad allora continua come prima)"
 
-#: src/spola/gui/window.py:2459
+#: src/spola/gui/window.py:2458
 msgid "Comparing the two folders…"
 msgstr "Confronto delle due cartelle…"
 
-#: src/spola/gui/window.py:2460 src/spola/gui/window.py:2515
+#: src/spola/gui/window.py:2459 src/spola/gui/window.py:2514
 msgid "Nothing is changed while the preview runs."
 msgstr "Durante l'anteprima non viene cambiato nulla."
 
-#: src/spola/gui/window.py:2463
+#: src/spola/gui/window.py:2462
 msgid "Continue in Background"
 msgstr "Continua in background"
 
-#: src/spola/gui/window.py:2513
+#: src/spola/gui/window.py:2512
 #, python-brace-format
 msgid "{n} file or folder compared so far"
 msgid_plural "{n} files and folders compared so far"
 msgstr[0] "{n} file o cartella confrontati finora"
 msgstr[1] "{n} file e cartelle confrontati finora"
 
-#: src/spola/gui/window.py:2514
+#: src/spola/gui/window.py:2513
 msgid "Listing the files on both sides…"
 msgstr "Elenco i file delle due parti…"
 
-#: src/spola/gui/window.py:2535
+#: src/spola/gui/window.py:2534
 msgid "Something Changed Since This Preview"
 msgstr "Qualcosa è cambiato dopo questa anteprima"
 
-#: src/spola/gui/window.py:2536
+#: src/spola/gui/window.py:2535
 msgid ""
 "What the sync would do may differ now: look at it again before confirming."
 msgstr ""
 "Quello che la sincronizzazione farebbe potrebbe essere diverso: guardala di "
 "nuovo prima di confermare."
 
-#: src/spola/gui/window.py:2539 src/spola/gui/window.py:2709
+#: src/spola/gui/window.py:2538 src/spola/gui/window.py:2708
 msgid "Refresh"
 msgstr "Aggiorna"
 
-#: src/spola/gui/window.py:2554
-msgid "Public Links That Stop Working"
-msgstr "Link pubblici che smettono di funzionare"
-
-#: src/spola/gui/window.py:2555
-msgid ""
-"Koofr removes a public link together with the file or folder it points to. A "
-"new link has a different address: whoever has the old one needs the new one."
-msgstr ""
-"Koofr toglie un link pubblico insieme al file o alla cartella a cui punta. "
-"Un link nuovo ha un indirizzo diverso: chi ha quello vecchio ha bisogno di "
-"quello nuovo."
-
-#: src/spola/gui/window.py:2560
-#, python-brace-format
-msgid ""
-"Its files seem to be in “{folder}” now: after the sync, share that folder "
-"again."
-msgstr ""
-"I suoi file sembrano essere ora in «{folder}»: dopo la sincronizzazione, "
-"condividi di nuovo quella cartella."
-
-#: src/spola/gui/window.py:2598
+#: src/spola/gui/window.py:2597
 #, python-brace-format
 msgid "Note: {message}"
 msgstr "Nota: {message}"
 
-#: src/spola/gui/window.py:2600
+#: src/spola/gui/window.py:2599
 msgid "The preview stopped"
 msgstr "L'anteprima si è fermata"
 
-#: src/spola/gui/window.py:2610
-msgid "Moved or renamed here: moved the same way on Koofr"
-msgstr "Spostati o rinominati qui: spostati allo stesso modo su Koofr"
-
-#: src/spola/gui/window.py:2611
-msgid "Moved or renamed on Koofr: moved the same way here"
-msgstr "Spostati o rinominati su Koofr: spostati allo stesso modo qui"
-
-#: src/spola/gui/window.py:2623
+#: src/spola/gui/window.py:2622
 msgid ""
 "Moved and renamed files count as deletions for the safety check, but they "
 "are moved the same way on the other side, not deleted."
@@ -4032,20 +4040,20 @@ msgstr ""
 "sicurezza, ma dall'altra parte vengono spostati allo stesso modo, non "
 "cancellati."
 
-#: src/spola/gui/window.py:2645
+#: src/spola/gui/window.py:2644
 #, python-brace-format
 msgid "From “{path}”"
 msgstr "Da “{path}”"
 
-#: src/spola/gui/window.py:2669
+#: src/spola/gui/window.py:2668
 msgid "Rename Them…"
 msgstr "Rinominali…"
 
-#: src/spola/gui/window.py:2695
+#: src/spola/gui/window.py:2694
 msgid "Not Enough Space on Koofr"
 msgstr "Spazio insufficiente su Koofr"
 
-#: src/spola/gui/window.py:2697
+#: src/spola/gui/window.py:2696
 #, python-brace-format
 msgid ""
 "{needed} to upload, {free} free. Leave some folders out (Exclusions) or make "
@@ -4055,34 +4063,34 @@ msgstr ""
 "fai spazio su Koofr prima: altrimenti la sincronizzazione si ferma quando "
 "Koofr è pieno."
 
-#: src/spola/gui/window.py:2701
+#: src/spola/gui/window.py:2700
 msgid "Space on Koofr"
 msgstr "Spazio su Koofr"
 
-#: src/spola/gui/window.py:2702
+#: src/spola/gui/window.py:2701
 #, python-brace-format
 msgid "{needed} to upload, {free} free"
 msgstr "{needed} da caricare, {free} liberi"
 
-#: src/spola/gui/window.py:2707
+#: src/spola/gui/window.py:2706
 #, python-brace-format
 msgid "Prepared at {time}"
 msgstr "Preparata alle {time}"
 
-#: src/spola/gui/window.py:2708
+#: src/spola/gui/window.py:2707
 msgid "Changes made since then are not in this list."
 msgstr "Le modifiche fatte da allora non sono in questo elenco."
 
-#: src/spola/gui/window.py:2730
+#: src/spola/gui/window.py:2729
 msgid "The preview is no longer current: it is prepared again."
 msgstr "L'anteprima non è più attuale: la preparo di nuovo."
 
-#: src/spola/gui/window.py:2736
+#: src/spola/gui/window.py:2735
 #, python-brace-format
 msgid "“{name}” confirmed: it starts as soon as the sync in progress is done"
 msgstr "“{name}” confermata: parte appena finisce la sincronizzazione in corso"
 
-#: src/spola/gui/window.py:2753
+#: src/spola/gui/window.py:2752
 msgid ""
 "Keep your folders in sync with Koofr.\n"
 "Not affiliated with Koofr."
@@ -4090,10 +4098,10 @@ msgstr ""
 "Sincronizza le tue cartelle con Koofr.\n"
 "Non affiliata a Koofr."
 
-#: src/spola/gui/window.py:2754
+#: src/spola/gui/window.py:2753
 msgid "Sync engine"
 msgstr "Motore di sincronizzazione"
 
-#: src/spola/gui/window.py:2761
+#: src/spola/gui/window.py:2760
 msgid "Measuring the space taken by the logs and backups…"
 msgstr "Misurazione dello spazio occupato da log e backup…"

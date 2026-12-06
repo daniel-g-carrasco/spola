@@ -1,16 +1,29 @@
 name: Packaged rclone advisories
 
+# The rclone that Spola ships (test.yml, windows.yml and the Flatpak
+# manifest pin the same one) against OSV and the advisories of rclone's own
+# repository, which OSV does not always know: every week, and whenever
+# a pin or the check itself changes on main.
+
 on:
   schedule:
     - cron: "43 7 * * 2"
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test.yml
+      - .github/workflows/windows.yml
+      - .github/workflows/rclone-advisories.yml
+      - build-aux/flatpak/io.github.daniel_g_carrasco.spola.yaml
+      - tools/check_rclone_advisories.py
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  rclone-osv:
-    name: Check pinned rclone with OSV
+  rclone-advisories:
+    name: Check pinned rclone with OSV and rclone's advisories
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -18,3 +31,6 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/check_rclone_advisories.py
+        env:
+          # read-only (permissions above): it only lifts the API's limits
+          GITHUB_TOKEN: ${{ github.token }}
