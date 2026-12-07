@@ -70,8 +70,9 @@ class KeyTest(unittest.TestCase):
     def test_the_ci_checks_its_signatures_with_the_key_spola_trusts(self):
         # the installer is signed by tools/minisign_sign.sh, which checks with
         # the key of src/spola/__init__.py (test_release_signing.py)
-        workflow = (_setup.ROOT / ".github" / "workflows" / "windows.yml").read_text(encoding="utf-8")
-        self.assertIn("tools/minisign_sign.sh \"artifact/dist/spola-setup-", workflow)
+        workflow = (_setup.ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertRegex(workflow, r'tools/minisign_sign\.sh release/spola\.flatpak \\\n'
+                                   r' +"release/spola-setup-\$\{GITHUB_REF_NAME\}-windows-x64\.exe"')
         self.assertEqual(PROJECT.public_key, SPOLA_KEY)
 
     def test_spolas_key_is_not_the_one_the_tests_sign_with(self):

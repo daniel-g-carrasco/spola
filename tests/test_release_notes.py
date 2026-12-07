@@ -20,7 +20,7 @@ spec.loader.exec_module(release_notes)
 
 class ReleaseNotesTest(unittest.TestCase):
     def test_this_version_has_its_italian_notes_matching_the_english(self):
-        """build.yml attaches release-notes.it.md, which the update window
+        """release.yml attaches release-notes.it.md, which the update window
         shows in Italian: the same version, the same groups of items (the
         Italian notes start with 0.3.54)."""
         english = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

@@ -1,7 +1,7 @@
 name: Test
 
-# The tests, called by every workflow that publishes something (Build,
-# Flatpak repository): nothing reaches users without them. "core" runs them
+# The tests, called by Build (and through it by Release, the one workflow
+# that publishes): nothing reaches users without them. "core" runs them
 # where GTK is missing (the oldest Python of the two, the dialogs skipped);
 # "gtk" runs them all again on a display of their own (xvfb), on the Ubuntu
 # that has libadwaita 1.6 or later, and fails if one of them was skipped

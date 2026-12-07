@@ -4,7 +4,9 @@ or missing (the audits of 06/12/2026): a list of GTK test modules that
 had lost three, ruff without a version, the Flatpak container by a tag
 that moves, a checkout that kept its token, a tool installed in the step
 that held the signing key, the signing jobs without an environment of
-their own, the scan of secrets that missed the pushes to main."""
+their own, the scan of secrets that missed the pushes to main; and since
+07/12/2026 one approval per release: three signing jobs had asked for
+three."""
 
 import re
 import unittest
@@ -70,7 +72,7 @@ class WorkflowsTest(unittest.TestCase):
         self.assertEqual(len(images), 1, images)
         image, where = next(iter(images.items()))
         self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
-        self.assertEqual(sorted(where), ["build.yml", "flatpak-repo.yml"])
+        self.assertEqual(sorted(where), ["build.yml"])
 
     def test_every_checkout_leaves_no_token_behind(self):
         for name, job in every_job():
@@ -79,13 +81,27 @@ class WorkflowsTest(unittest.TestCase):
                     with self.subTest(name):
                         self.assertIn("persist-credentials: false", step)
 
-    def test_the_jobs_with_a_signing_key_ask_for_the_release_environment(self):
+    def test_one_job_signs_in_the_release_environment_on_a_tag(self):
+        # one approval per release: the builds sign nothing, the final job
+        # of release.yml signs everything (minisign and GPG)
         signing = sorted(name for name, job in every_job() if any(key in job for key in KEYS))
-        self.assertEqual(signing, ["build.yml release", "flatpak-repo.yml publish", "windows.yml release"])
-        for name, job in every_job():
-            if name in signing:
-                with self.subTest(name):
-                    self.assertRegex(job, r"(?m)^    environment: release$")
+        self.assertEqual(signing, ["release.yml release"])
+        environments = sorted(name for name, job in every_job() if re.search(r"(?m)^    environment:", job))
+        self.assertEqual(environments, ["release.yml release"])
+        release = jobs("release.yml")["release"]
+        self.assertRegex(release, r"(?m)^    environment: release$")
+        self.assertIn("    if: startsWith(github.ref, 'refs/tags/v')\n", release)
+        self.assertIn("    needs: [build, windows]\n", release)
+        on = text("release.yml").split("\non:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(on, '  push:\n    tags: ["v*"]')
+        # the builds it calls get no secret, and only it can write
+        self.assertNotIn("secrets: inherit", text("release.yml"))
+        writing = sorted(name for name, job in every_job() if "contents: write" in job)
+        self.assertEqual(writing, ["release.yml release"])
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            if path.name != "test.yml":          # called only, with its caller's token
+                with self.subTest(path.name):
+                    self.assertIn("\npermissions:\n  contents: read\n", text(path.name))
 
     def test_no_step_with_a_key_installs_or_downloads_anything(self):
         for name, job in every_job():
@@ -101,9 +117,9 @@ class WorkflowsTest(unittest.TestCase):
                     with self.subTest(name):
                         self.assertIn("tools/minisign_sign.sh ", step)
                         self.assertNotIn("minisign -S", step)
-        release = jobs("build.yml")["release"]
-        self.assertIn("run: tools/minisign_sign.sh spola.flatpak\n", release)
-        self.assertIn("gh release upload \"${GITHUB_REF_NAME}\" spola.flatpak spola.flatpak.minisig ", release)
+        release = jobs("release.yml")["release"]
+        self.assertIn("tools/minisign_sign.sh release/spola.flatpak \\\n", release)
+        self.assertIn('gh release upload "$tag" release/* ', release)
 
     def test_security_scans_main_too(self):
         security = text("security.yml")

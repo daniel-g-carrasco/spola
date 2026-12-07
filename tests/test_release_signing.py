@@ -1,6 +1,6 @@
 """The release files are signed by one script, tools/minisign_sign.sh,
-which the workflows call (the installer and zip in windows.yml, the
-Flatpak in build.yml). It reads the public key the installed app trusts
+which the one signing job calls (the final job of release.yml: the
+Flatpak, the installer and the zip). It reads the public key the installed app trusts
 from src/spola/__init__.py, so a secret key that is not Spola's stops the
 step before anything is uploaded. Run here with a key of the test's own;
 skipped where minisign or sh are missing."""
