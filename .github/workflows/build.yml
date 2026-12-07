@@ -1,14 +1,19 @@
 name: Build
 
+# Every push to main and every pull request: the tests, the Dolphin plugin
+# and the Flatpak bundle. On a v* tag release.yml calls it, and its one
+# final job signs and publishes what this one built: nothing here can write
+# or sign.
+
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
-# read-only for every job: only "release" below writes (the release itself);
-# the tests, which run a downloaded rclone, get no token that writes
+# read-only: the tests, which run a downloaded rclone, get no token that
+# writes; the release is written by release.yml's final job
 permissions:
   contents: read
 
@@ -40,8 +45,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     container:
-      # by digest, not by its tag, which moves (tests/test_workflows.py: the same
-      # image in build.yml and flatpak-repo.yml); moved by hand
+      # by digest, not by its tag, which moves (tests/test_workflows.py: the
+      # one image of the workflows); moved by hand
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50@sha256:78d76be2bc92dec9f793c5183e3a0fe0b6b04c2827d8ed2c5425d9643b5eab98
       options: --privileged
     steps:
@@ -60,70 +65,16 @@ jobs:
         with:
           name: spola-flatpak
           path: spola.flatpak
-
-  release:
-    needs: [test, flatpak]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    # the signing key is a secret of this environment, given only to the
-    # jobs that sign, with the approval it asks for
-    environment: release
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: The unsigned repository of this build, for the release (a v* tag)
+        # release.yml's final job commits these very refs (the app and its
+        # .Locale) into the published repository and signs them there: the
+        # users' remote gets the build the bundle was made from, not a
+        # second one. A tar keeps ostree's files as they are.
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: tar -cf spola-flatpak-repo.tar repo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: spola-flatpak
-      - name: Install minisign (no key in this step)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq minisign
-      - name: Sign the Flatpak with Spola's key (minisign), checked before anything is uploaded
-        env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-        run: tools/minisign_sign.sh spola.flatpak
-      - name: The release, a draft, with the Flatpak and its signature
-        # made here if it is not there yet (a job run again finds it), never
-        # published here: see the next step
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # the notes are the version's section of CHANGELOG.md: the release
-          # page says what changed, and the update window on Windows shows it
-          # and its Italian notes (CHANGELOG.it.md), which the update window
-          # shows in Italian: the two sections must match, item groups too
-          python3 tools/release_notes.py "${GITHUB_REF_NAME#v}" --italian-output release-notes.it.md > release-notes.md
-          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 ||
-            gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft \
-              --title "Spola ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
-          gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --notes-file release-notes.md
-          gh release upload "${GITHUB_REF_NAME}" spola.flatpak spola.flatpak.minisig release-notes.it.md \
-            --repo "${GITHUB_REPOSITORY}" --clobber
-      - name: Published when every file is there
-        # release-complete: the same step, word for word, in build.yml and in
-        # windows.yml (tests/test_release_complete.py compares them and runs
-        # it). The release is a draft until the Flatpak and the Windows
-        # installer and zip, all with their signatures, are there: the
-        # installed app asks GitHub for the latest release, and a draft is
-        # never that. Whichever workflow ends last finds every file and
-        # publishes. 0.3.41 went out with the Flatpak alone.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          names="$(gh release view "$tag" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
-          missing=""
-          for wanted in '\.flatpak$' '\.flatpak\.minisig$' \
-                        "-setup-${tag}-windows-x64\.exe$" "-setup-${tag}-windows-x64\.exe\.minisig$" \
-                        "-${tag}-windows-x64-portable\.zip$" "-${tag}-windows-x64-portable\.zip\.minisig$"; do
-            echo "$names" | grep -Eq -- "$wanted" || missing="$missing $wanted"
-          done
-          if [ -n "$missing" ]; then
-            echo "the release stays a draft, still missing:$missing"
-          else
-            gh release edit "$tag" --repo "${GITHUB_REPOSITORY}" --draft=false --latest
-            echo "release $tag published: every file is there"
-          fi
+          name: spola-flatpak-repo
+          path: spola-flatpak-repo.tar
+          retention-days: 7
