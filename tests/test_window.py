@@ -41,7 +41,7 @@ from spola.app.engine import Engine, Status  # noqa: E402
 from spola.app.rclone import Mode, Plan  # noqa: E402
 from spola.app.storage import Paths  # noqa: E402
 from spola import WINDOWS  # noqa: E402
-from spola.gui import application, plan_tree, window as window_mod  # noqa: E402
+from spola.gui import plan_tree, window as window_mod  # noqa: E402
 from spola.gui.conflicts_dialog import ConflictsDialog, ResolveAllDialog  # noqa: E402
 from spola.gui.preview_dialog import PreviewDialog  # noqa: E402
 from spola.gui.rename_dialog import RenameDialog  # noqa: E402
@@ -97,10 +97,28 @@ def button_labelled(widget, label: str) -> Gtk.Button:
     return found[0]
 
 
-if WINDOWS:
-    # every window and dialog as the app sets them up (application.do_startup):
-    # the dialogs' own windows, the focus taken off a text field before one goes
-    application.native_windows()
+_toplevels_handler = None
+
+
+def setUpModule():
+    """Windows: the dialogs' own windows as the app sets them up
+    (application.native_windows: winquirks.watch_dialog), among them the focus
+    taken off a text field before a dialog goes. Only for this module: the
+    quirk tests of test_winquirks need windows without the workarounds."""
+    global _toplevels_handler
+    if not WINDOWS:
+        return
+    from spola.gui import winquirks
+
+    def added(model, position, _removed, count):
+        for i in range(position, position + count):
+            winquirks.watch_dialog(model.get_item(i))
+    _toplevels_handler = Gtk.Window.get_toplevels().connect("items-changed", added)
+
+
+def tearDownModule():
+    if _toplevels_handler is not None:
+        Gtk.Window.get_toplevels().disconnect(_toplevels_handler)
 
 
 @unittest.skipUnless(RCLONE, "rclone not installed")
