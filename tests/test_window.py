@@ -8,6 +8,7 @@ preview of a confirmation, a folder's page and the attention banner could
 break with the whole suite green (maintenance audit of 2026-12-06,
 MN-03)."""
 
+import faulthandler
 import locale
 import os
 import shutil
@@ -98,6 +99,7 @@ def button_labelled(widget, label: str) -> Gtk.Button:
 
 
 _toplevels_handler = None
+faulthandler.enable()          # a process that ends in GTK prints where Python was
 
 
 def setUpModule():
@@ -372,18 +374,26 @@ class PairPageTest(WindowCase):
         page.keep.set_active(True)
         self.assertFalse(self.pair.paused)
 
-    def test_the_rows_of_an_aligned_folder_open_their_dialogs(self):
+    def open_from_row(self, row_name: str, kind) -> None:
         self.align()
         page = self.page()
-        for row, kind in ((page.exclusions_row, ExclusionsDialog), (page.deleted_row, VersionsDialog),
-                          (page.verify_row, VerifyDialog)):
-            with self.subTest(kind=kind.__name__):
-                self.assertTrue(row.get_visible())
-                row.emit("activated")
-                dialog = self.dialog(kind)
-                if isinstance(dialog, VerifyDialog):
-                    self.assertTrue(spin_until(lambda d=dialog: not d.waiting))
-                dialog.force_close()
+        row = getattr(page, row_name)
+        self.assertTrue(row.get_visible())
+        row.emit("activated")
+        dialog = self.dialog(kind)
+        if isinstance(dialog, VerifyDialog):
+            self.assertTrue(spin_until(lambda d=dialog: not d.waiting))
+        dialog.force_close()
+
+    # one test a row: a process that ends on Windows says which dialog
+    def test_the_exclusions_row_opens_its_dialog(self):
+        self.open_from_row("exclusions_row", ExclusionsDialog)
+
+    def test_the_deleted_files_row_opens_the_versions(self):
+        self.open_from_row("deleted_row", VersionsDialog)
+
+    def test_the_verify_row_opens_its_dialog(self):
+        self.open_from_row("verify_row", VerifyDialog)
 
     def test_conflicts_and_names_left_out_show_their_rows(self):
         self.align()
