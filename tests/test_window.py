@@ -101,10 +101,12 @@ _toplevels_handler = None
 
 
 def setUpModule():
-    """Windows: the dialogs' own windows as the app sets them up
-    (application.native_windows: winquirks.watch_dialog), among them the focus
-    taken off a text field before a dialog goes. Only for this module: the
-    quirk tests of test_winquirks need windows without the workarounds."""
+    """Windows: every window as the app sets it up (application.native_windows:
+    winquirks.watch for GTK 4.24's quirks, winquirks.watch_dialog for the
+    dialogs' own windows, the focus taken off a text field before one goes).
+    Without them a dialog closed at once ended the process in the CI. Only
+    for this module: the quirk tests of test_winquirks need windows without
+    the workarounds."""
     global _toplevels_handler
     if not WINDOWS:
         return
@@ -112,7 +114,9 @@ def setUpModule():
 
     def added(model, position, _removed, count):
         for i in range(position, position + count):
-            winquirks.watch_dialog(model.get_item(i))
+            window = model.get_item(i)
+            winquirks.watch(window)
+            winquirks.watch_dialog(window)
     _toplevels_handler = Gtk.Window.get_toplevels().connect("items-changed", added)
 
 
