@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import time
 from pathlib import Path
 
@@ -20,6 +19,7 @@ from gi.repository import GLib
 
 from spola import __version__
 from spola.core.progress import progress_fraction
+from spola.data import atomic
 from .engine import Engine, Status
 from .log import complain
 
@@ -90,19 +90,10 @@ def snapshot(engine: Engine) -> dict:
 
 
 def write(path: Path, payload: dict) -> None:
-    """Whole or not at all: a reader never sees half a file."""
+    """Whole or not at all: a reader never sees half a file. Rewritten every
+    second during a sync: no wait for the disk (a crash leaves the old one)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".status-", suffix=".json", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except FileNotFoundError:
-            pass
-        raise
+    atomic.write_bytes(path, json.dumps(payload, ensure_ascii=False).encode("utf-8"), durable=False)
 
 
 def remove(path: Path) -> None:

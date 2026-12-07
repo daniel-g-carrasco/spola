@@ -49,6 +49,7 @@ jobs:
           # a pull request: its commits; a push: the ones it brought
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT: ${{ github.event_name }}
         run: |
           archive="$RUNNER_TEMP/gitleaks.tar.gz"
           curl --fail --silent --show-error --location --retry 3 \
@@ -58,8 +59,18 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
 
           # Use the Git object database so the commits cannot supply scanner config or an ignore file.
-          git cat-file -e "$BASE_SHA^{commit}"
           git cat-file -e "$HEAD_SHA^{commit}"
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            range="$BASE_SHA..$HEAD_SHA"
+          elif [ "$EVENT" = push ]; then
+            # a push that created main or rewrote it: the commit before is not here
+            # (all zeros, or dropped by a force push), so the whole of main is scanned
+            echo "::notice::the commit before the push is not in the clone: scanning all of main"
+            range="$HEAD_SHA"
+          else
+            echo "::error::the base commit of the pull request is not in the clone: $BASE_SHA"
+            exit 1
+          fi
           cd "$(git rev-parse --absolute-git-dir)"
           "$RUNNER_TEMP/gitleaks" git --no-banner --redact=100 --ignore-gitleaks-allow --verbose \
-            --log-opts="--full-history --diff-merges=first-parent $BASE_SHA..$HEAD_SHA" .
+            --log-opts="--full-history --diff-merges=first-parent $range" .

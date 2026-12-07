@@ -345,6 +345,7 @@ def latest_release(project: Project, timeout: float = 15.0) -> Release:
             raise UpdateError(_("unexpected answer from GitHub"))
         return parse_release(project, json.loads(raw))
     except urllib.error.HTTPError as e:
+        e.close()                       # the answer's body, not left to the collector
         error_type = NoRelease if e.code == 404 else UpdateError
         raise error_type(_("GitHub answered {code}").format(code=e.code), http_response=True) from None
     except UpdateError as e:
@@ -516,6 +517,7 @@ def download(project: Project, asset: Asset, dest: Path, progress: Callable[[int
             raise
         return dest
     except urllib.error.HTTPError as e:
+        e.close()
         raise UpdateError(_("download failed ({code})").format(code=e.code)) from None
     except (urllib.error.URLError, OSError) as e:
         raise UpdateError(str(getattr(e, "reason", e))) from None

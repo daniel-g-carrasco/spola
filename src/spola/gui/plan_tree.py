@@ -16,6 +16,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 from spola.core import filetree  # noqa: E402
 from spola.i18n import count, ngettext  # noqa: E402
+from .ui import header_bar  # noqa: E402
 
 
 class _Item(GObject.Object):
@@ -47,7 +48,7 @@ class PlanTreePage(Adw.NavigationPage):
         super().__init__(title=title)
         self.activate, self.tooltip = activate, tooltip
         files, size = filetree.totals(nodes)
-        header = Adw.HeaderBar()
+        header = header_bar()
         header.set_title_widget(Adw.WindowTitle(title=title, subtitle=amount(files, size)))
         self.model = Gtk.TreeListModel.new(_store(nodes), False, False, self._children)
         factory = Gtk.SignalListItemFactory()

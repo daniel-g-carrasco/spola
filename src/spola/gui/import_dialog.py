@@ -25,7 +25,7 @@ from spola import WINDOWS  # noqa: E402
 from spola.app import koofr_api, migrate, preflight  # noqa: E402
 from spola.i18n import _, ngettext  # noqa: E402
 from spola.app.paths import in_flatpak  # noqa: E402
-from .ui import display_path, escape, run_in_thread  # noqa: E402
+from .ui import display_path, escape, header_bar, run_in_thread  # noqa: E402
 
 POLL_S = 2
 
@@ -57,7 +57,7 @@ class ImportDialog(Adw.Dialog):
 
     def _stop_page(self) -> Adw.NavigationPage:
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        header = header_bar(close=False)
         cancel = Gtk.Button(label=_("Cancel"))
         cancel.connect("clicked", lambda *_: self.close())
         header.pack_start(cancel)
@@ -161,7 +161,7 @@ class ImportDialog(Adw.Dialog):
 
     def _folders_page(self, candidates: list[migrate.Candidate]) -> Adw.NavigationPage:
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        header = header_bar(close=False)
         self.import_button = Gtk.Button(label=_("Import"), css_classes=["suggested-action"])
         self.import_button.connect("clicked", lambda *_: self._import())
         header.pack_end(self.import_button)

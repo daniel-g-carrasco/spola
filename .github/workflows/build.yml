@@ -93,12 +93,15 @@ jobs:
         run: |
           # the notes are the version's section of CHANGELOG.md: the release
           # page says what changed, and the update window on Windows shows it
-          python3 tools/release_notes.py "${GITHUB_REF_NAME#v}" > release-notes.md
+          # and its Italian notes (CHANGELOG.it.md), which the update window
+          # shows in Italian: the two sections must match, item groups too
+          python3 tools/release_notes.py "${GITHUB_REF_NAME#v}" --italian-output release-notes.it.md > release-notes.md
           gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 ||
             gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft \
               --title "Spola ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
           gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --notes-file release-notes.md
-          gh release upload "${GITHUB_REF_NAME}" spola.flatpak spola.flatpak.minisig --repo "${GITHUB_REPOSITORY}" --clobber
+          gh release upload "${GITHUB_REF_NAME}" spola.flatpak spola.flatpak.minisig release-notes.it.md \
+            --repo "${GITHUB_REPOSITORY}" --clobber
       - name: Published when every file is there
         # release-complete: the same step, word for word, in build.yml and in
         # windows.yml (tests/test_release_complete.py compares them and runs

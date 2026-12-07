@@ -1,7 +1,7 @@
 {
   "format": 1,
   "group": "comune",
-  "upstream_version": "54c19851f441119eebeda7b19352e2af7dd08284",
+  "upstream_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7",
   "mappings": [
     [
       "comune/src/i18n.py",
@@ -145,206 +145,206 @@
     {
       "source": "comune/src/app/diagnostics.py",
       "target": "src/spola/app/diagnostics.py",
-      "sha256": "24d2bd7ebaf90ebb243e32841e42e22a1f7e58117043b002f01e88abb1357149",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "sha256": "7b927b802e7e3dcd9b5407391ccc9164e0d0ff336b3bf77df8f12beb12b3264a",
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/app/errorlog.py",
       "target": "src/spola/app/errorlog.py",
       "sha256": "b4cb25ef43d13b43b7efe4c39c4bbd049aa176cea311d0376ce674b0ea2cc8fa",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/app/log.py",
       "target": "src/spola/app/log.py",
       "sha256": "7011ab26a317036014401bc483768226ba2c49c326c589b76eef9d47033f8475",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/app/minisign.py",
       "target": "src/spola/app/minisign.py",
       "sha256": "c28cea775dabd1b9c6a7b019f9078fd0a3c045426151e870fb25840ffd1763bb",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/app/paths.py",
       "target": "src/spola/app/paths.py",
       "sha256": "7b509de8748897c46eb34bae27ec36c632eb626dfa37d20136cabfd54ff4801b",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/app/updates.py",
       "target": "src/spola/app/updates.py",
-      "sha256": "3a40a064d91b7aad41b91d901d69ed821d00d2afe6034b11526a2faf94cabe26",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "sha256": "fb41c6f100a62813629a3ed8673c9b8c991c4679d0ac7d460393801843024d5f",
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/app/win32.py",
       "target": "src/spola/app/win32.py",
       "sha256": "bab7b6cb37d1be1e7b59972598a6ff1d5eba908a6bb97805a1fd549d310ecd08",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/app/wintoast.py",
       "target": "src/spola/app/wintoast.py",
       "sha256": "a7e3c41ae49f989db66b031fde371aebc0245d8f7f4b8df1b3ce074487d640b3",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/data/atomic.py",
       "target": "src/spola/data/atomic.py",
-      "sha256": "b4ae561ee0054e849440c921652a691b85307256d31e462184b46762fc1aea2e",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "sha256": "fd3abfafce59447ad09b2b7825f176e855ce206b10f032935ddbca139b588949",
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/src/i18n.py",
       "target": "src/spola/i18n.py",
       "sha256": "a806274ff51d92acf8a16a1bf327ab025f1bb95778ee5badd70841094fc7be71",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/_ceilings.py",
       "target": "tests/_ceilings.py",
       "sha256": "99cc7cdecf1c1c4865240c338f35e604b5e3b0fda572d3ddb41dd89b7de11dde",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/_userfolders.py",
       "target": "tests/_userfolders.py",
       "sha256": "3216ed2c8196d46c8befb6a27fed0f49be2d545dd16f48ec2d37919b3e76b263",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_atomic.py",
       "target": "tests/test_atomic.py",
-      "sha256": "2e550862a57b462d9f37ee10f19de1701639275578f1dcc5968314aa058170ec",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "sha256": "7daa1db364ad0dafebc96fae0cb318b87bbb19c36c3a7e4eb3c347981dc7f363",
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_ceilings.py",
       "target": "tests/test_ceilings.py",
       "sha256": "51eedacbcc8feb2f86b5d5916fc2496ca8837f28e29d682d5130084cfc90b16c",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_diagnostics.py",
       "target": "tests/test_diagnostics.py",
-      "sha256": "89f73e6746397b840651d897e5d60bac8a36bfdfc592df35bd090134decb0ba5",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "sha256": "41c22c2ae5b79d5257810c7b30b9e44b30791f773cf6f747b179c0706dc5f903",
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_errorlog.py",
       "target": "tests/test_errorlog.py",
       "sha256": "cef22a77d469a3ca98621f4b9e71b22b17bfe744fa625f78dea6217778cb3a45",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_i18n.py",
       "target": "tests/test_i18n.py",
       "sha256": "45acd92dcd6873c11551041adecd9519590cb80c433e0679df9a20e66d30a077",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_impronte.py",
       "target": "tests/test_impronte.py",
       "sha256": "27f1add3acd8a1587a58331689afdd33f007f3282e19cd08e314bdcee71f7088",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_log.py",
       "target": "tests/test_log.py",
       "sha256": "b0c7d1e50a31767a6e8753e0cc937655e6c6c0102c5ae16258666503a998e2dd",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_minisign.py",
       "target": "tests/test_minisign.py",
       "sha256": "f0603b234348ed64084ea9db9ad8f875a45acf362f54a43c20741d5652a723be",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_paths.py",
       "target": "tests/test_paths.py",
       "sha256": "cb0552e62bce974f9efa6d3aac8d980878d3b8faecc1b492731af45afa80cbbf",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_strati.py",
       "target": "tests/test_strati.py",
       "sha256": "fc95f7279c4adf55d8fd440d67dfd59734da67c151e64cae23f4487fe107455b",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_tool_compile_po.py",
       "target": "tests/test_tool_compile_po.py",
       "sha256": "423b8e0c7ae5febe37dedafd2e1428650c05122aeaf03d918281546dde331264",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_tool_flatpak_repo_files.py",
       "target": "tests/test_tool_flatpak_repo_files.py",
       "sha256": "abd2066c87038489a318a2af78194ace99da0a1e44f1c674e025fee5cf4854f4",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_tool_release_notes.py",
       "target": "tests/test_tool_release_notes.py",
       "sha256": "68d2d910eee0ce6fc508f9b5f0652cc5ad837935e4726becb60ac9807fc7845e",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_tool_run_tests.py",
       "target": "tests/test_tool_run_tests.py",
       "sha256": "a3736ff6b2081252f36b7f1a639d448065d1e9fe864301c4cadfcaef003f6595",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_updates.py",
       "target": "tests/test_updates.py",
-      "sha256": "716e4848eb94bdb2550ba2f4b7967745a0f723ec3926c119bc8eef5a62b22518",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "sha256": "b6d7e804481e4a0f3fcdb40f214f55ab262f9248d73bd3fbbd2402e0cddbe845",
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_userfolders.py",
       "target": "tests/test_userfolders.py",
       "sha256": "e0c292b6185537e2b1d6fd00b5644a23acf4c3d0a2462d516bca170be1692a74",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_win32.py",
       "target": "tests/test_win32.py",
       "sha256": "d7d112b90d7e5c79d1fd8c9cc345482aeb7f0e38ad95c79ff0af37b001c36394",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tests/test_wintoast.py",
       "target": "tests/test_wintoast.py",
       "sha256": "c3f7a337537f1f9a20f5ba6a492f2e18ed56179158afc52d1f3fc95560700631",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tools/compile_po.py",
       "target": "tools/compile_po.py",
       "sha256": "e19f9865e13abc86bc3ba6c0e989fed4a3144e19fecfb7d4641f32ffaa0dc4c4",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tools/flatpak_repo_files.py",
       "target": "tools/flatpak_repo_files.py",
       "sha256": "d9f499c15d0455787661582042cdf8b60bcd814c6840c6b9c10cd6dfa4c0ac96",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tools/release_notes.py",
       "target": "tools/release_notes.py",
       "sha256": "a519bc43a64e793f3accb1eff0cd795ef9fca0488022c1fedd19c0c4d003ccf8",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     },
     {
       "source": "comune/tools/run_tests.py",
       "target": "tools/run_tests.py",
       "sha256": "2ad5fea5a45e634057e42ffbb919d51dbc6e8029bf90cfbf1697ff55ef6a3401",
-      "baseline_version": "54c19851f441119eebeda7b19352e2af7dd08284"
+      "baseline_version": "3d46797c2e6ffcb1bdfed021bff547fbbbe6a3f7"
     }
   ]
 }

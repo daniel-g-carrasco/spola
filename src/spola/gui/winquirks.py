@@ -275,7 +275,16 @@ def watch_dialog(window: Gtk.Window) -> None:
                                          SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)
             if not getattr(mapped, "dialog_placed", False):
                 mapped.dialog_placed = centre_on_parent(mapped)
+
+        def on_unmap(unmapped: Gtk.Window) -> None:
+            # a text field that has the focus when its dialog goes (the
+            # exclusions' editor, a search field) leaves GTK's Win32 input
+            # method filter behind, and the process ends at the next message
+            # (GTK 4.24; seen with Scriba on 24/11/2026): the focus goes first,
+            # while the field is still shown and sensitive
+            unmapped.set_focus(None)
         w.connect("map", on_map)
+        w.connect("unmap", on_unmap)
     window.connect("notify::child", on_child)
 
 

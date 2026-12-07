@@ -9,7 +9,9 @@ saying so. On Windows the rename is tried again for a moment when it is
 refused (replace_patiently).
 
 For a file of the app's own that is updated in place (settings, a project,
-a cache). A file made for the user that must never take the place of one
+a cache). A throwaway file rewritten often (a status read by another
+program, every second) is written with durable=False: still whole or not
+at all, without waiting for the disk each time. A file made for the user that must never take the place of one
 already there goes through files.py.
 """
 
@@ -83,24 +85,29 @@ def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, back
 
 
 @contextmanager
-def staged_bytes(path: Path, data: bytes) -> Iterator[Path]:
-    """Yield a flushed temporary file beside path and clean it up on exit."""
+def staged_bytes(path: Path, data: bytes, *, durable: bool = True) -> Iterator[Path]:
+    """Yield a temporary file beside path, flushed to the disk unless not
+    `durable`, and clean it up on exit."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
+            if durable:
+                f.flush()
+                os.fsync(f.fileno())
         yield Path(tmp)
     finally:
         Path(tmp).unlink(missing_ok=True)
 
 
-def write_bytes(path: Path, data: bytes) -> None:
-    """Write a file whole or not at all, replacing an old file of the same name."""
-    with staged_bytes(path, data) as tmp:
+def write_bytes(path: Path, data: bytes, *, durable: bool = True) -> None:
+    """Write a file whole or not at all, replacing an old file of the same
+    name. `durable=False`: no wait for the disk (no fsync), for a throwaway
+    file rewritten often; after a crash it may be the old one or empty, never
+    half of the new one."""
+    with staged_bytes(path, data, durable=durable) as tmp:
         replace_patiently(tmp, path)
 
 

@@ -6,6 +6,16 @@ are still `0.x`, development releases, published as Flatpak updates from
 Spola's repository and, since 0.3.11, as Windows installers. The same notes,
 shorter, are in the app's metainfo, which software centres show.
 
+## [0.3.54] - 2026-12-07
+
+### Fixed
+- The troubleshooting text no longer shows the home folder's name in any of its forms, from the shared diagnostics.
+- Clicking Spola's icon in the panel brings its window to the front on Wayland, when it is on another workspace or behind other windows, with panels that pass on the click's activation token. With a panel that does not, the compositor may still leave the window where it is.
+
+### Changed
+- The update window shows the notes of a new version in Italian when the language is Italian: the release carries them from this version on.
+- The command line lists what a sync would do in the same order and with the same words as the window's review, uploads and downloads first, then what is moved, replaced and deleted.
+
 ## [0.3.53] - 2026-12-06
 
 ### Security
@@ -847,7 +857,8 @@ anything was published.
 - First development version: one or more folder pairs, two-way sync with
   previews and safety stops, tray icon.
 
-[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.53...main
+[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.54...main
+[0.3.54]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.54
 [0.3.53]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.53
 [0.3.52]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.52
 [0.3.51]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.51

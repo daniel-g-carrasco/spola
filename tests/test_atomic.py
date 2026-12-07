@@ -128,6 +128,36 @@ class AtomicWrites(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b"\x00\x01data")
         self.assertEqual(sorted(p.name for p in target.parent.iterdir()), ["out.bin"])
 
+    def test_a_throwaway_file_rewritten_often_is_written_whole_without_waiting_for_the_disk(self):
+        target = self.dir / "status.json"
+        with mock.patch.object(os, "fsync", side_effect=AssertionError("fsync")) as fsync:
+            atomic.write_bytes(target, b"one", durable=False)
+            atomic.write_bytes(target, b"two", durable=False)
+        fsync.assert_not_called()
+        self.assertEqual(target.read_bytes(), b"two")
+        self.assertEqual(self.left(), ["status.json", "work.json"])
+        # a write that fails half way still leaves the old file whole and no temporary file
+        with mock.patch.object(os, "replace", side_effect=FileNotFoundError(2, "gone")), \
+                self.assertRaises(FileNotFoundError):
+            atomic.write_bytes(target, b"three", durable=False)
+        self.assertEqual(target.read_bytes(), b"two")
+        self.assertEqual(self.left(), ["status.json", "work.json"])
+
+    def test_a_throwaway_file_waits_for_windows_like_any_other(self):
+        target = self.dir / "status.json"
+        real, refusals = os.replace, [PermissionError(13, "held")]
+
+        def held_at_first(src, dst):
+            if refusals:
+                raise refusals.pop()
+            return real(src, dst)
+
+        with mock.patch.object(os, "replace", side_effect=held_at_first), \
+                mock.patch.object(time, "sleep") as slept:
+            atomic.write_bytes(target, b"now", durable=False)
+        self.assertEqual(target.read_bytes(), b"now")
+        self.assertEqual(slept.call_count, 1)
+
 
 class PatientRename(unittest.TestCase):
     """Windows: an antivirus or the indexer holds the file just written for

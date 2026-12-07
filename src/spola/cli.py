@@ -27,11 +27,11 @@ from pathlib import Path
 
 from gi.repository import GLib
 
-from spola.app import config, koofr_api, preflight
+from spola.app import config, koofr_api, plan_text, preflight
 from spola.data import listings
 from . import APP_ID, KOOFR_APP_PASSWORDS_URL, __version__
 from spola.app.account import AccountError, Credentials, check
-from .i18n import _, count, ngettext
+from .i18n import _, ngettext
 from spola.app import services
 from spola.app.engine import Engine, Preview, Status
 from spola.app.storage import Paths
@@ -95,24 +95,12 @@ def _print_plan(outcome: Outcome, message: str = "") -> None:
     for a run that did not end well, why (`message`: the engine's words for
     it, else rclone's)."""
     plan = outcome.plan
-    sections = [
-        (plan.upload, _("Copied to Koofr")),
-        (plan.download, _("Copied to this computer")),
-        (plan.replace_local, _("Replaced here by the newer Koofr version (the old one goes to the backup)")),
-        (plan.delete_local, _("Deleted here (moved to Spola's backup)")),
-        (plan.delete_remote, _("Deleted on Koofr")),
-        (plan.conflicts, _("Changed on both sides: both versions are kept")),
-        (plan.refused, _("Left out: Koofr does not accept these names (rename them to sync them)")),
-        ([f"{old} \u2192 {new}" for old, new in plan.moved_remote],
-         _("Moved or renamed here: moved the same way on Koofr")),
-        ([f"{old} \u2192 {new}" for old, new in plan.moved_local],
-         _("Moved or renamed on Koofr: moved the same way here")),
-    ]
     if plan.empty and outcome.result is Result.OK:
-        print(_("Nothing to do: the two folders already match."))
-    for paths, title in sections:
+        print(plan_text.nothing_to_do())
+    for section in plan_text.sections(plan):
+        paths = [f"{old} \u2192 {new}" for old, new in section.items] if section.moves else section.items
         if paths:
-            print(f"\n{title}: " + ngettext("{n} file", "{n} files", len(paths)).format(n=len(paths)))
+            print(f"\n{section.title}: " + ngettext("{n} file", "{n} files", len(paths)).format(n=len(paths)))
             for p in paths[:50]:
                 print(f"  {p}")
             if len(paths) > 50:
@@ -246,15 +234,12 @@ def _print_links(preview: Preview | None) -> None:
     risks = preview.links_at_risk if preview is not None else ()
     if not risks:
         return
-    print("\n" + _("Public Links That Stop Working") + ": "
-          + _("Koofr removes a public link together with the file or folder it points to. "
-              "A new link has a different address: whoever has the old one needs the new one."))
+    print("\n" + plan_text.links_title() + ": " + plan_text.links_explanation())
     for risk in risks:
-        print(f"  {risk.path}  ("
-              + ngettext("Opened {n} time", "Opened {n} times", risk.opened).format(n=count(risk.opened)) + ")")
-        if risk.successor:
-            print("    " + _("Its files seem to be in “{folder}” now: after the sync, share that folder "
-                             "again.").format(folder=risk.successor))
+        print(f"  {risk.path}  ({plan_text.opened(risk.opened)})")
+        successor = plan_text.link_successor(risk)
+        if successor:
+            print("    " + successor)
 
 
 def _next_step(pair: config.Pair, status: Status) -> None:

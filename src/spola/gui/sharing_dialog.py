@@ -16,9 +16,9 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from spola import WINDOWS  # noqa: E402
-from spola.app import sharing  # noqa: E402
+from spola.app import plan_text, sharing  # noqa: E402
 from spola.i18n import _, ngettext  # noqa: E402
-from .ui import escape, run_in_thread  # noqa: E402
+from .ui import escape, header_bar, run_in_thread  # noqa: E402
 
 
 def _button(label, callback, *, suggested=False, destructive=False):
@@ -140,7 +140,7 @@ class SharingDialog(Adw.Dialog):
             self.connect("realize", self._prepare_window)
 
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
+        header = header_bar()
         name = remote_path.rsplit("/", 1)[-1] or "/"
         header.set_title_widget(Adw.WindowTitle(title=_("Share"), subtitle=name, tooltip_text=remote_path))
         self.spinner = Adw.Spinner(visible=False)
@@ -380,8 +380,7 @@ class SharingDialog(Adw.Dialog):
         self.link_actions.set_visible(manage)
         if link:
             self.url_row.set_title(link.url)
-            self.url_row.set_subtitle(ngettext("Opened {n} time", "Opened {n} times", link.counter).format(n=link.counter)
-                                      if link.counter else _("Not opened yet"))
+            self.url_row.set_subtitle(plan_text.opened(link.counter) if link.counter else _("Not opened yet"))
             self.expiry_row.set_subtitle(_date(link.valid_to) if link.valid_to else _("Never"))
             description = _link_description(link, expiry=False)
             others = len(state.other_links)
@@ -478,7 +477,7 @@ class _EditorDialog(Adw.Dialog):
         super().__init__(title=title, content_width=500, content_height=560)
         self.parent = parent
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        header = header_bar(close=False)
         header.pack_start(_button(_("Cancel"), self.close))
         self.save_button = _button(action, self._save, suggested=True)
         header.pack_end(self.save_button)

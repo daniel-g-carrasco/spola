@@ -10,7 +10,7 @@ from unittest import mock
 import _setup  # noqa: F401
 from gi.repository import GLib
 
-from spola.app import engine as engine_mod
+from spola.app import trash_service
 from spola.app.account import Credentials
 from spola.app.config import Config
 from spola.app.engine import Engine
@@ -34,7 +34,7 @@ class TrashSearchTest(unittest.TestCase):
         self.engine = Engine(Paths(root / "config", root / "state", root / "data"), Config())
         self.addCleanup(self.engine.shutdown, lambda: None)
         self.engine.creds = Credentials("test", "")
-        self.enterContext(mock.patch.object(engine_mod, "TRASH_RETRY_S", 0))
+        self.enterContext(mock.patch.object(trash_service, "TRASH_RETRY_S", 0))
         self.first = Entry("m", "/work/a.txt", 10, 20_000)
         self.second = Entry("m", "/work/b.txt", 10, 10_000)
 
@@ -151,7 +151,7 @@ class TrashSearchTest(unittest.TestCase):
         self.assertEqual(again[-1], ([self.second], True, ""))
 
     def test_a_pagination_limit_is_reported_as_an_incomplete_read(self):
-        self.enterContext(mock.patch.object(engine_mod.trash_mod, "MAX_PAGES", 2))
+        self.enterContext(mock.patch.object(trash_service.trash_mod, "MAX_PAGES", 2))
         self.engine.koofr_trash = lambda creds: type("Api", (), {"page": staticmethod(
             lambda cursor: ([self.first], str(int(cursor or 0) + 1)))})()
         seen, _stop = self.read()
@@ -234,7 +234,7 @@ class TrashSearchTest(unittest.TestCase):
         seen, _stop = self.read()
         self.assertTrue(spin_until(lambda: seen and seen[-1][1]))
         broken[0] = False
-        self.engine.trash_read.paused_at -= engine_mod.TRASH_TTL_S + 1
+        self.engine.trash_read.paused_at -= trash_service.TRASH_TTL_S + 1
         calls.clear()
         again, _stop = self.read()
         self.assertTrue(spin_until(lambda: again and again[-1][1]))
