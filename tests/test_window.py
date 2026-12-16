@@ -235,6 +235,20 @@ class MainWindowTest(WindowCase):
         self.assertEqual(self.window.stack.get_visible_child_name(), "list")
         self.assertEqual(len(self.window.rows), 2)
 
+    def test_expired_password_reopens_login_for_the_same_account_without_erasing_it(self):
+        with mock.patch.object(window_mod.secrets, "clear") as clear:
+            self.engine.set_credentials(None, rejected=True)
+            clear.assert_not_called()
+        self.assertEqual(self.window.stack.get_visible_child_name(), "login")
+        self.assertEqual(self.window.email.get_text(), "dev")
+        self.assertFalse(self.window.email.get_editable())
+        self.assertTrue(self.window.login_error.get_visible())
+        self.assertIn("app password", self.window.login_error.get_text())
+        self.assertEqual(self.engine.cfg.pairs, [self.pair])
+        self.engine.set_credentials(Credentials("dev", "new"))
+        self.window.show_page()
+        self.assertEqual(self.window.stack.get_visible_child_name(), "list")
+
     def test_the_size_is_remembered(self):
         self.window.set_default_size(700, 500)
         self.window.save_state()
@@ -265,7 +279,9 @@ class MainWindowTest(WindowCase):
         self.assertEqual(alert.get_heading(), "“work” Is Empty on Koofr")
         self.assertEqual(alert.get_default_response(), "trash")
         alert.emit("response", "upload")
-        self.dialog(PreviewDialog).force_close()
+        # Closing leaves the preview running. Cancel it to choose another action.
+        button_labelled(self.dialog(PreviewDialog), "Cancel").emit("clicked")
+        self.assertTrue(spin_until(lambda: self.rt.preview is None))
         self.window.review("p1")
         self.open_dialog().emit("response", "remove")
         self.assertIsNone(self.engine.cfg.pair("p1"))
@@ -290,6 +306,54 @@ class MainWindowTest(WindowCase):
 
 
 class PreviewDialogTest(WindowCase):
+    def test_an_incomplete_preview_does_not_hide_repair_options_after_review(self):
+        self.pair.initialized = True
+        self.engine._set_status(self.pair, self.rt, Status.NEEDS_REPAIR, "previous problem")
+        self.enterContext(mock.patch.object(self.engine, "kept_listings", return_value=[("copy", time.time())]))
+        with mock.patch.object(jobs, "refused_paths", side_effect=preflight.UnreadableDirectories(["held"])):
+            self.window.open_preview("p1")
+            dialog = self.dialog(PreviewDialog)
+            self.preview_ready(dialog)
+            dialog.force_close()
+        self.window.review("p1")
+        self.assertTrue(self.dialog(Adw.AlertDialog).has_response("restore"))
+
+    def test_return_to_background_preview_without_another_repair_question(self):
+        self.pair.initialized = True
+        self.engine._set_status(self.pair, self.rt, Status.NEEDS_REPAIR, "previous problem")
+        self.enterContext(mock.patch.object(self.engine, "kept_listings", return_value=[("copy", time.time())]))
+        self.window.review("p1")
+        question = self.dialog(Adw.AlertDialog)
+        self.assertTrue(question.has_response("align"))
+        self.assertNotEqual(question.get_default_response(), "restore")
+        question.emit("response", "align")
+        dialog = self.dialog(PreviewDialog)
+        kept = self.rt.preview
+        row_titled(dialog.page, "Background", Adw.ButtonRow).emit("activated")
+        self.assertTrue(spin_until(lambda: not kept.listeners, 5))
+        self.window.banner.update()
+        self.assertEqual(self.window.banner.widget.get_button_label(), "Show")
+        page = self.window.nav.get_visible_page()
+        self.assertEqual(page.action_button.get_label(), "Show Preview")
+        self.assertTrue(page.progress_row.get_visible())
+        self.assertNotIn("previous problem", page.status_row.get_subtitle())
+        page.action_button.emit("clicked")
+        self.assertIs(self.rt.preview, kept)
+        self.preview_ready(self.dialog(PreviewDialog))
+        self.assertFalse(page.progress_row.get_visible())
+        self.assertEqual(list(self.remote.iterdir()), [])
+
+    def test_access_denied_preview_cannot_confirm_or_say_ready(self):
+        with mock.patch.object(jobs, "refused_paths", side_effect=preflight.UnreadableDirectories(["a&b", "b"])):
+            self.window.review("p1")
+            dialog = self.dialog(PreviewDialog)
+            self.preview_ready(dialog)
+            self.assertFalse(dialog.confirm.get_sensitive())
+            self.assertIn("2 folders", row_titled(dialog.page, "preview stopped").get_subtitle())
+            self.assertIn("Show Folders", titles(dialog.page, Adw.ButtonRow))
+            self.assertNotIn("is ready", self.window.banner.widget.get_title())
+            self.assertEqual(list(self.remote.iterdir()), [])
+
     def test_every_kind_of_change_has_its_icon(self):
         kinds = {section.kind for section in plan_text.sections(Plan())}
         self.assertEqual(set(PreviewDialog.ICONS), kinds)
@@ -350,6 +414,21 @@ class PreviewDialogTest(WindowCase):
 
 
 class PairPageTest(WindowCase):
+    def test_show_blocked_folders_and_recheck(self):
+        self.pair.initialized = True
+        self.engine._wait_for_access(self.pair, self.rt, ("sub/a&b", "sub/file name"))
+        page = self.page()
+        self.assertEqual(page.action_button.get_label(), "Show Folders")
+        self.assertTrue(page.sync_button.get_visible())
+        page.action_button.emit("clicked")
+        question = self.dialog(Adw.AlertDialog)
+        text = next(w for w in descendants(question.get_extra_child()) if isinstance(w, Gtk.TextView))
+        self.assertIn(str(self.local / "sub/a&b"), text.get_buffer().props.text)
+        question.force_close()
+        with mock.patch.object(self.window, "sync_now") as now:
+            page.sync_button.emit("clicked")
+            now.assert_called_once_with("p1")
+
     def page(self) -> PairPage:
         self.window.show_pair("p1")
         page = self.window.nav.get_visible_page()
@@ -591,6 +670,8 @@ class AttentionBannerTest(WindowCase):
 
     def test_nothing_to_say_once_aligned_and_an_error_offers_try_again(self):
         self.align()
+        # A low-space warning on the host disk would have its own banner.
+        self.engine.space = None
         self.window.update_overall()
         self.assertFalse(self.window.banner.widget.get_revealed())
         self.engine._set_status(self.pair, self.rt, Status.ERROR, "it broke")

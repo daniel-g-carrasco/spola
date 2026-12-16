@@ -21,6 +21,35 @@ def request(**kw):
     return BisyncRequest(**base)
 
 
+class LocalAccessTest(unittest.TestCase):
+    def test_windows_access_denied_requires_the_exact_local_root(self):
+        event = Event(Kind.ERROR, r'failed to open directory "sub/a": open \\?\C:\work\sub\a: Access is denied.', "error")
+        self.assertEqual(summarize(7, [event], "C:/work/", "koofr:b").unreadable_dirs, ("sub/a",))
+        self.assertFalse(summarize(7, [event], "C:/other/", "koofr:b").unreadable_dirs)
+
+    def test_local_denials_and_resilient_abort(self):
+        errors = [f'failed to open directory "work/{i}": open /a/work/{i}: permission denied' for i in range(32)]
+        messages = errors * 2 + ["There were errors while building listings. Aborting as it is too dangerous to continue.",
+                                "Bisync critical error: <nil>",
+                                "Bisync aborted. Error is retryable without --resync due to --resilient mode.",
+                                "Failed to bisync with 33 errors: last error was: bisync aborted"]
+        events = [parse_line(json.dumps({"level": "error" if i <= 65 else "notice", "msg": line}))
+                  for i, line in enumerate(messages)]
+        events.append(parse_line(json.dumps({"level": "info", "msg": "", "stats":
+                                            {"transfers": 0, "deletes": 0, "renames": 0, "bytes": 0}})))
+        out = summarize(7, events, "/a/", "koofr:b")
+        self.assertIs(out.result, Result.RETRY)
+        self.assertEqual(len(out.unreadable_dirs), 32)
+        self.assertTrue(out.retry_without_resync)
+        for other in ("corrupt listing", "Invalid response status! Got 403", "dial tcp: connection refused",
+                      'failed to open directory "../bad": open /bad: permission denied'):
+            mixed = summarize(7, events + [Event(Kind.ERROR, other, "error")], "/a/", "koofr:b")
+            self.assertIs(mixed.result, Result.NEEDS_REPAIR)
+        self.assertIs(summarize(7, events[:-3], "/a/", "koofr:b").result, Result.NEEDS_REPAIR)
+        events[-1].stats["deletes"] = 1
+        self.assertIs(summarize(7, events, "/a/", "koofr:b").result, Result.NEEDS_REPAIR)
+
+
 class ArgsTest(unittest.TestCase):
     def test_safe_defaults(self):
         args = bisync_args("rclone", request())
@@ -424,11 +453,48 @@ class DefaultsTest(unittest.TestCase):
         self.assertFalse(out.network)
         gone = Event(Kind.ERROR, "Invalid response status! Got 503, expected [200]", "error")
         self.assertTrue(summarize(7, [gone, crit], "/a/", "koofr:b").busy)
-        # a status that says the request itself is wrong is no refusal to wait out
+        # A critical log without evidence of a safe retry still needs review.
         denied = Event(Kind.ERROR, "Invalid response status! Got 403, expected [200]", "error")
         out = summarize(7, [denied, crit], "/a/", "koofr:b")
         self.assertIs(out.result, Result.NEEDS_REPAIR)
         self.assertFalse(out.busy)
+
+    def test_remote_denial_is_not_a_lost_listing_or_a_busy_service(self):
+        for code in ("401", "403"):
+            refused = Event(Kind.ERROR, f"Invalid response status! Got {code}, expected [200]; headers: secret", "error")
+            events = [refused, Event(Kind.CRITICAL, "Bisync critical error: <nil>", "error"),
+                      Event(Kind.OTHER, "Bisync aborted. Error is retryable without --resync due to --resilient mode.", "notice"),
+                      Event(Kind.STATS, "", "notice", stats=dict.fromkeys(("bytes", "deletes", "renames", "transfers"), 0))]
+            out = summarize(7, events, "/a/", "koofr:b")
+            self.assertIs(out.result, Result.RETRY)
+            self.assertEqual(out.remote_denial, code)
+            self.assertNotIn("secret", out.message)
+            self.assertFalse(out.busy or out.complete)
+            self.assertIs(summarize(7, events, "/a/", "koofr:b", cancelled=True).result, Result.CANCELLED)
+            for other in ("corrupt listing", "Invalid response status! Got 503", "dial tcp: connection refused"):
+                mixed = summarize(7, events + [Event(Kind.ERROR, other, "error")], "/a/", "koofr:b")
+                self.assertIs(mixed.result, Result.NEEDS_REPAIR)
+            events[-1].stats["deletes"] = 1
+            self.assertIs(summarize(7, events, "/a/", "koofr:b").result, Result.NEEDS_REPAIR)
+            early = summarize(1, [refused], "/a/", "koofr:b")
+            self.assertEqual(early.remote_denial, code)
+            self.assertIs(early.result, Result.RETRY)
+
+    def test_account_does_not_infer_a_rejected_password_from_a_file_name(self):
+        from unittest import mock
+        from spola.app import account
+        paths = mock.Mock()
+        creds = account.Credentials("dev", "")
+        with mock.patch.object(account.subprocess, "run") as run:
+            run.return_value.returncode = 1
+            for text, expected in (("Failed to read folder 401.txt", "401.txt"),
+                                   ("Invalid response status! Got 401, expected [200]", "app password"),
+                                   ("HTTP 403 Forbidden; headers: secret", "permissions")):
+                run.return_value.stderr = text
+                with self.assertRaises(account.AccountError) as err:
+                    account.check("rclone", paths, creds)
+                self.assertIn(expected, str(err.exception))
+                self.assertNotIn("secret", str(err.exception))
 
     def test_an_error_is_said_in_a_line_a_person_can_read(self):
         from spola.app.rclone import plain_reason, refusal

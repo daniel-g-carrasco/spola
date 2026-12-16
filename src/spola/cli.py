@@ -95,7 +95,7 @@ def _print_plan(outcome: Outcome, message: str = "") -> None:
     for a run that did not end well, why (`message`: the engine's words for
     it, else rclone's)."""
     plan = outcome.plan
-    if plan.empty and outcome.result is Result.OK:
+    if plan.empty and outcome.complete:
         print(plan_text.nothing_to_do())
     for section in plan_text.sections(plan):
         paths = [f"{old} \u2192 {new}" for old, new in section.items] if section.moves else section.items
@@ -105,9 +105,8 @@ def _print_plan(outcome: Outcome, message: str = "") -> None:
                 print(f"  {p}")
             if len(paths) > 50:
                 print("  " + _("…and {n} more").format(n=len(paths) - 50))
-    message = message or outcome.message
-    if outcome.result is not Result.OK and message:
-        print("\n" + message)
+    if not outcome.complete:
+        print("\n" + (message or outcome.message or next(iter(plan.errors), "") or _("The preview failed")))
 
 
 def _save(cfg, paths) -> None:
@@ -464,7 +463,7 @@ def main(argv: list[str]) -> int:
             return _fail(error)
         _print_links(kept)
         _print_plan(outcome)
-        return 0 if outcome.result is Result.OK else 1
+        return 0 if outcome.complete else 1
 
     if args.command in ("align", "repair"):
         if args.command == "align" and pair.initialized:
@@ -473,7 +472,7 @@ def main(argv: list[str]) -> int:
         if outcome is None:
             return _fail(error)
         _print_plan(outcome)
-        if outcome.result is not Result.OK or not _ask("\n" + _("Go ahead?")):
+        if not outcome.complete or not _ask("\n" + _("Go ahead?")):
             return 1
         outcome, error = driver.confirm(pair, Mode.RESYNC, False)
         if outcome is not None and outcome.result is Result.OK and pair.initialized:
@@ -500,7 +499,7 @@ def main(argv: list[str]) -> int:
                 return _fail(error)
             _print_links(kept)
             _print_plan(outcome)
-            if outcome.result is not Result.OK or not _ask("\n" + _("Go past the safety checks and do this?")):
+            if not outcome.complete or not _ask("\n" + _("Go past the safety checks and do this?")):
                 return 1
             outcome, error = driver.confirm(pair, Mode.SYNC, True)
             if outcome is None:

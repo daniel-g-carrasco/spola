@@ -6,6 +6,17 @@ are still `0.x`, development releases, published as Flatpak updates from
 Spola's repository and, since 0.3.11, as Windows installers. The same notes,
 shorter, are in the app's metainfo, which software centres show.
 
+## [0.3.55] - 2026-12-16
+
+### Fixed
+- When Spola cannot read a local folder, it lists the blocked paths and checks them again in the background. Other folder pairs can keep syncing. Ordinary sync resumes when access returns and the safety checks pass.
+- Spola checks a rejected login before asking for a new app password. If Koofr denies access to a folder, Spola retries safe operations at longer intervals.
+- An incomplete preview cannot be confirmed. A failed verification no longer reports that all files match.
+
+### Changed
+- The folder page shows progress while a preview runs in the background. Choose Show Preview to return to the same comparison. A preview never changes your files.
+- The repair dialog shows both recovery options and explains when deleted files could return. Pressing Enter now selects Not Now.
+
 ## [0.3.54] - 2026-12-07
 
 ### Fixed
@@ -857,7 +868,8 @@ anything was published.
 - First development version: one or more folder pairs, two-way sync with
   previews and safety stops, tray icon.
 
-[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.54...main
+[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.55...main
+[0.3.55]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.55
 [0.3.54]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.54
 [0.3.53]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.53
 [0.3.52]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.52

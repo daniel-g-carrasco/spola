@@ -29,8 +29,8 @@ if Gdk.Display.get_default() is None:
     raise unittest.SkipTest("no display")
 
 from spola.app import preflight  # noqa: E402
-from spola.app.engine import Status  # noqa: E402
-from spola.app.rclone import Outcome, Plan, Result  # noqa: E402
+from spola.app.engine import Preview, Status  # noqa: E402
+from spola.app.rclone import Mode, Outcome, Plan, Result  # noqa: E402
 from spola.gui import application, window as window_module  # noqa: E402
 from spola.gui.ui import SyncAnswers, run_summary, status_detail  # noqa: E402
 from spola.gui.window import LeftOutDialog, MainWindow  # noqa: E402
@@ -57,7 +57,7 @@ def runtime(status=Status.OK, refused=(), plan=None, result=Result.OK):
 
 def fake_engine(pairs: dict, whys: dict | None = None):
     """`pairs`: id -> (name, runtime); `whys`: id -> what request_sync answers."""
-    engine = types.SimpleNamespace(asked=[], rechecked=[], left=0)
+    engine = types.SimpleNamespace(asked=[], rechecked=[], left=0, login_required=False)
     engine.cfg = types.SimpleNamespace(
         pairs=[types.SimpleNamespace(id=pid, name=name, local="/nowhere", remote="/r") for pid, (name, _rt) in pairs.items()])
     engine.cfg.pair = lambda pid: next((pair for pair in engine.cfg.pairs if pair.id == pid), None)
@@ -98,6 +98,15 @@ class FakeWindow:
 
 
 class StatusTest(unittest.TestCase):
+    def test_preview_count_takes_priority_over_previous_failure(self):
+        rt = runtime(Status.NEEDS_REPAIR)
+        rt.message = "previous error"
+        rt.task, rt.run = object(), object()
+        rt.preview = Preview(Mode.RESYNC, False, "preview", task=rt.task, stats={"listed": 47})
+        engine = fake_engine({"p1": ("audio", rt)})
+        self.assertIn("47 files and folders", status_detail(engine, "p1", short=False))
+        self.assertNotIn(rt.message, status_detail(engine, "p1", short=True))
+
     def test_a_folder_waiting_for_its_turn_says_so(self):
         """One folder syncs at a time: "Changes waiting to be synced" alone,
         for as long as another one uploads, looked like a sync that never starts."""

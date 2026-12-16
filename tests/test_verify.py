@@ -24,6 +24,16 @@ def request(tmp: Path, path1: str, path2: str) -> BisyncRequest:
 
 
 class ReportTest(unittest.TestCase):
+    def test_a_partial_report_does_not_hide_a_remote_denial(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report"
+            report.write_text("= read.txt\n")
+            error = Event(Kind.ERROR, "Invalid response status! Got 403, expected [200]", "error")
+            out = verify.summarize_check(1, [error], report)
+            self.assertIs(out.result, Result.FAILED)
+            self.assertEqual(out.remote_denial, "403")
+            self.assertIn("permissions", out.message)
+
     def test_the_report_becomes_an_outcome(self):
         with tempfile.TemporaryDirectory() as tmp:
             report = Path(tmp) / "verify.txt"

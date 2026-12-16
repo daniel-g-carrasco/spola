@@ -114,6 +114,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.55" date="2026-12-16" type="development">
+      <description>
+        <p>Spola shows the progress of background previews and both recovery options. It checks blocked folders again and resumes ordinary sync when safe. Incomplete previews cannot be confirmed.</p>
+      </description>
+    </release>
     <release version="0.3.54" date="2026-12-07" type="development">
       <description>
         <p>Clicking Spola's icon in the panel brings its window to the front on Wayland. The update window shows the notes of a new version in Italian when the language is Italian. The troubleshooting text hides the home folder in every form. The command line lists what a sync would do as the window does. Inside, the window and the engine are split into smaller files and every dialog has its own tests.</p>
