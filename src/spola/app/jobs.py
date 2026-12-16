@@ -332,6 +332,10 @@ def prepare(cfg: Config, pair: Pair, paths: Paths, mode: Mode = Mode.SYNC,
 
     workdir.mkdir(parents=True, exist_ok=True)
     ensure_filters(paths, pair)
+    # A missing subtree must be caught before a remote comparison (including
+    # the special case of the first sync after aligning two empty folders).
+    skip = excluded_for(paths, pair)
+    refused = refused_paths(pair.local, pair.remote, frozenset(e.path for e in known), skip=skip)
     if mode is Mode.SYNC and listings.find(workdir, 1) and listings.count(workdir) == 0:
         # bisync refuses a run from an empty listing ("Empty prior Path1
         # listing. Cannot sync to an empty directory"): two folders empty
@@ -342,7 +346,7 @@ def prepare(cfg: Config, pair: Pair, paths: Paths, mode: Mode = Mode.SYNC,
         # no file is on both sides: a resync settles one by date, the older
         # copy lost and no preview asked; that stays a repair, with its preview.
         on_koofr = koofr_files() if koofr_files else None
-        if on_koofr is not None and not (_folded(local_files(pair.local, excluded_for(paths, pair)))
+        if on_koofr is not None and not (_folded(local_files(pair.local, skip))
                                          & _folded(on_koofr)):
             mode = Mode.RESYNC
     # One backup folder per run: a file replaced twice keeps both old copies.
@@ -350,27 +354,21 @@ def prepare(cfg: Config, pair: Pair, paths: Paths, mode: Mode = Mode.SYNC,
     backup = paths.backup_dir(pair.id) / time.strftime("%Y%m%d-%H%M%S")
     paths.rclone_config.parent.mkdir(parents=True, exist_ok=True)
 
-    previous = _load(workdir, 1) if listings.find(workdir, 1) else None
-    known = frozenset(e.path for e in previous or [])
-    # what the pair's filters leave out is not looked into: a name Koofr
-    # would refuse in a folder that is not synced is none of its business
-    skip = excluded_for(paths, pair)
-    refused = refused_paths(pair.local, pair.remote, known, skip=skip)
     busy: list[str] = []
     if mode is Mode.SYNC and wait_for_writes:
-        busy, known_busy = being_written(pair.local, previous or [], time.time() if now is None else now,
+        busy, known_busy = being_written(pair.local, known, time.time() if now is None else now,
                                          skip=skip)
         if known_busy:
             raise Busy(known_busy)
     changed_count = 0
-    if mode is Mode.SYNC and previous:
+    if mode is Mode.SYNC and known:
         # Keep the same count for a preview: identical files with changed
         # dates may need no transfer, but this check counts them all the same.
-        changed = changed_here(pair.local, previous)
+        changed = changed_here(pair.local, known)
         changed_count = len(changed)
-        allowed = max_changes if max_changes is not None else allowed_changes(pair.max_delete_percent, len(previous))
+        allowed = max_changes if max_changes is not None else allowed_changes(pair.max_delete_percent, len(known))
         if not dry_run and changed_count > allowed:
-            raise TooManyChanges(changed_count, sum(1 for e in previous if not e.is_dir), changed[:5])
+            raise TooManyChanges(changed_count, sum(1 for e in known if not e.is_dir), changed[:5])
     exclude_file = None
     # the files being written as the refused names: a control character (a
     # newline in a Linux name) becomes "?", or it would split the rule in two

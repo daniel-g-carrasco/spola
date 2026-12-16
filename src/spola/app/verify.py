@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from spola.i18n import _
-from .rclone import NETWORK_HINTS, BisyncRequest, Event, Kind, Outcome, Plan, Result
+from .rclone import NETWORK_HINTS, BisyncRequest, Event, Kind, Outcome, Plan, Result, denial_message, remote_denial
 
 REPORT = "verify.txt"
 
@@ -66,8 +66,11 @@ def summarize_check(exit_code: int, events: list[Event], report: Path, cancelled
     plan.errors = errors
     network = any(hint in message.lower() for message in errors for hint in NETWORK_HINTS)
     differences = len(plan.upload) + len(plan.download) + len(plan.conflicts) + len(plan.error_paths)
+    code = next((code for message in errors if (code := remote_denial(message))), "")
     if cancelled:
         result, message = Result.CANCELLED, "stopped"
+    elif code:
+        result, message = Result.FAILED, denial_message(code)
     elif exit_code == 0 or (exit_code == 1 and (differences or text)):
         # 1 is rclone's "differences found"; with a report, that is the answer
         result, message = Result.OK, ""
@@ -77,4 +80,4 @@ def summarize_check(exit_code: int, events: list[Event], report: Path, cancelled
                                                                    _("The verification stopped with an error."))
     for name in ("upload", "download", "conflicts", "error_paths"):
         setattr(plan, name, sorted(set(getattr(plan, name)), key=lambda s: (s.count("/"), s.casefold())))
-    return Outcome(result, exit_code, message, plan, stats, network, identical=identical)
+    return Outcome(result, exit_code, message, plan, stats, network, identical=identical, remote_denial=code)

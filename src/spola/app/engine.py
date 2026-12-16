@@ -36,7 +36,7 @@ from . import conflicts as conflicts_mod
 from spola import WINDOWS
 from spola.core import filetree
 from spola.data import listings
-from . import bisync_lock, jobs, koofr_api, plan_text, sharing
+from . import bisync_lock, jobs, koofr_api, plan_text, preflight, sharing
 from . import trash as trash_mod
 from . import verify
 from . import versions as versions_mod
@@ -49,7 +49,7 @@ from spola.i18n import _, count, ngettext
 from .log import complain
 from .storage import Paths
 from .rclone import (Event, Kind, Mode, Outcome, Result, bisync_args, confirmed_max_changes,
-                     plain_reason,
+                     denial_message, plain_reason,
                      confirmed_max_delete, summarize as rclone_summarize, describe,
                      find_rclone, fold_case_renames, koofr_env, relative_path)
 from spola.core.states import PathStates
@@ -199,6 +199,11 @@ class Task:
     links_at_risk: list = field(default_factory=list)   # jobs.LinkAtRisk: public links the run would remove
     links_ok: frozenset = frozenset()   # a confirmed run: the links its preview said would stop working
     asked: bool = False                 # Sync Now was pressed for it, also once it was on its way: its end is said
+    login_serial: int = 0               # a late 401 cannot reject a replacement password
+
+
+def access_message(paths: tuple[str, ...]) -> str:
+    return ngettext("Access denied to {n} folder", "Access denied to {n} folders", len(paths)).format(n=count(len(paths)))
 
 
 def lost_link_message(risk) -> str:
@@ -237,6 +242,7 @@ class PairRuntime:
     refused: list = field(default_factory=list)     # preflight.Refused of the last run
     retries: int = 0
     retry_source: int = 0
+    unreadable_dirs: tuple[str, ...] = ()
     debounce_source: int = 0
     first_change: float = 0.0
     changed_during_run: set[str] = field(default_factory=set)
@@ -271,6 +277,10 @@ class PairRuntime:
     watcher: TreeWatcher | None = None
     watcher_filters: tuple = ()             # the filter file as it was when the monitor chose its folders
 
+    @property
+    def waiting_for_access(self) -> bool:
+        return bool(self.retry_source and (self.unreadable_dirs or (self.last_outcome and self.last_outcome.remote_denial)))
+
 
 class Engine(TrashService, ConflictService, GObject.Object):
     __gsignals__ = {
@@ -300,6 +310,9 @@ class Engine(TrashService, ConflictService, GObject.Object):
         self.paths = paths
         self.cfg = cfg
         self.creds: Credentials | None = None
+        self.login_serial = 0
+        self.login_required = False
+        self._checking_login = False
         self.rclone = find_rclone()
         # Developer aid: the "Koofr" side becomes a local folder, so every flow
         # of the app can be tried without an account. Never set in the Flatpak.
@@ -346,6 +359,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
         self._space_read = 0.0
         self._space_busy = False
         self._poll_source = 0
+        self._periodic_sources: list[int] = []
         self._shutdown_cb: Callable[[], None] | None = None
         self._closing = False
         self._removed_preparing: dict[str, Pair] = {}     # removed while a run of theirs was prepared
@@ -374,11 +388,13 @@ class Engine(TrashService, ConflictService, GObject.Object):
         self._reschedule_poll()
         GLib.timeout_add_seconds(3, self._initial_runs)
         self._clock = (time.time(), time.monotonic())
-        GLib.timeout_add_seconds(60, self._check_clock)
-        GLib.timeout_add_seconds(ACTIVITY_INTERVAL_S, self._poll_activity)
+        self._periodic_sources.extend((
+            GLib.timeout_add_seconds(60, self._check_clock),
+            GLib.timeout_add_seconds(ACTIVITY_INTERVAL_S, self._poll_activity),
+            GLib.timeout_add_seconds(24 * 3600, lambda: self.prune_now() or True),
+        ))
         # in a thread: an rmtree of gigabytes would freeze the window
-        GLib.timeout_add_seconds(60, lambda: self.prune_now() or False)
-        GLib.timeout_add_seconds(24 * 3600, lambda: self.prune_now() or True)
+        GLib.timeout_add_seconds(60, lambda: (not self._closing and self.prune_now()) or False)
 
     def before_sleep(self) -> None:
         """The machine is about to sleep regardless of the lock (a privileged
@@ -443,12 +459,19 @@ class Engine(TrashService, ConflictService, GObject.Object):
         partial files of the transfers still writing them, which may end the
         run in a critical error that wants a repair (rclone 1.75.2)."""
         self._closing = True            # a run still being prepared will not start
+        for source in self._periodic_sources:
+            GLib.source_remove(source)
+        self._periodic_sources.clear()
+        if self._poll_source:
+            GLib.source_remove(self._poll_source)
+            self._poll_source = 0
         self._stop_trash_read(self.trash_read)
         self.trash_read.listeners.clear()
         if self.windows_conditions is not None:
             self.windows_conditions.stop()
         self.queue.clear()
         for rt in self.runtime.values():
+            self._cancel_pair_timers(rt)
             if rt.watcher:
                 rt.watcher.stop()
         runs = self._current_runs()
@@ -543,9 +566,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
             if rt.run and rt.run.running:
                 run = rt.run
                 run.stop()
-            for source in (rt.retry_source, rt.debounce_source, rt.ahead_source, rt.busy_source):
-                if source:
-                    GLib.source_remove(source)
+            self._cancel_pair_timers(rt)
         self.cfg.pairs.remove(pair)
         self.save_config()
         from .preflight import release_root
@@ -626,8 +647,22 @@ class Engine(TrashService, ConflictService, GObject.Object):
                 self._set_status(pair, rt, self._idle_status(pair, rt))
         self.emit("status-changed")
 
-    def set_credentials(self, creds: Credentials | None) -> None:
+    def set_credentials(self, creds: Credentials | None, *, rejected: bool = False) -> None:
+        self.login_serial += 1
+        self.login_required = rejected
+        self._checking_login = False
         self.creds = creds
+        for pair_id, rt in self.runtime.items():
+            if rejected:
+                # The keyring and saved listings stay intact. A queued
+                # confirmation must not run under a different login.
+                self._drop_queued(pair_id)
+                self.cancel_preview(pair_id)
+                rt.preview = None
+            if rt.last_outcome and rt.last_outcome.remote_denial:
+                self._cancel_retry(rt)
+                rt.retries = 0
+                rt.last_failure = ""
         # another account, or none: a reading still going is superseded (its
         # pages and its end unheard, its loop stopped), its listeners told once
         old = self.trash_read
@@ -647,6 +682,38 @@ class Engine(TrashService, ConflictService, GObject.Object):
             if not rt.run:
                 self._set_status(pair, rt, self._idle_status(pair, rt))
         self.emit("status-changed")
+
+    def _check_login(self, serial: int) -> None:
+        """A single request can get a 401. Confirm it independently with
+        a read-only account query before asking for a new app password."""
+        if (self._checking_login or self._closing or self.creds is None or self.dev_remote
+                or serial != self.login_serial or not self.watch_folders):
+            return
+        self._checking_login = True
+        creds = self.creds
+
+        def work():
+            rejected = False
+            try:
+                account_mod.check(self.rclone, self.paths, creds)
+            except account_mod.CredentialsRejected:
+                rejected = True
+            except Exception:
+                pass  # no answer or a different error is not proof of revocation
+            GLib.idle_add(self._login_checked, serial, rejected)
+
+        threading.Thread(target=work, name="koofr-login-check", daemon=True).start()
+
+    def _login_checked(self, serial: int, rejected: bool) -> bool:
+        if self._closing or serial != self.login_serial:
+            return False
+        self._checking_login = False
+        if rejected:
+            self.set_credentials(None, rejected=True)
+            self.emit("attention", "", "login", account_mod.rejected_message())
+        else:
+            GLib.idle_add(self._next)
+        return False
 
     # -- space on Koofr ------------------------------------------------------------
 
@@ -713,6 +780,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
             return Status.NEEDS_SETUP
         if self.blocked_reason():
             return Status.PAUSED
+        if rt.waiting_for_access:
+            return Status.ERROR
         if rt.status is Status.ERROR and (rt.retry_source or rt.last_failure):
             # tried again already, waiting for another folder's sync: not an error any more
             return Status.PENDING if self.waits_behind(pair.id) else Status.ERROR
@@ -728,6 +797,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
         rt.status = status
         if message is not None:
             rt.message = message
+        elif status is Status.ERROR and rt.last_failure:
+            rt.message = rt.last_failure
         elif status is Status.PAUSED:
             rt.message = _("Paused") if pair.paused else self.blocked_reason()
         elif status is Status.NEEDS_SETUP:
@@ -792,7 +863,11 @@ class Engine(TrashService, ConflictService, GObject.Object):
         (its end is said with "run-finished" and the reason "manual", also
         when the run was on its way already), else why none does, in words
         for the user. An automatic request gets "" either way."""
+        if self._closing:
+            return ""
         asked = reason == "manual"
+        if self.login_required:
+            return _("Sign in to Koofr first.") if asked else ""
         pair = self.cfg.pair(pair_id)
         if pair is None:
             return ""
@@ -805,6 +880,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
             return _("“{name}” needs a repair first: see Review.").format(name=pair.name) if asked else ""
         if rt.status is Status.NEEDS_CONFIRMATION:
             return _("“{name}” waits for your confirmation first: see Review.").format(name=pair.name) if asked else ""
+        if not asked and (rt.waiting_for_access or (rt.retry_source and time.monotonic() < rt.gentle_until)):
+            return ""  # local changes and polls must not defeat the backoff
         if self.confirmed_waiting(pair_id):
             # the run the user confirmed does it, and goes even on a metered network
             return _("“{name}” syncs as soon as the sync in progress ends.").format(name=pair.name) if asked else ""
@@ -948,6 +1025,12 @@ class Engine(TrashService, ConflictService, GObject.Object):
             return                  # cancelled, or replaced by another question
         if outcome is not None and outcome.result is Result.CANCELLED:
             outcome, error = None, error or _("Stopped.")
+        if outcome is not None and outcome.unreadable_dirs:
+            outcome.message = access_message(outcome.unreadable_dirs)
+        if preview.mode is Mode.CHECK and outcome is not None and outcome.result is not Result.OK:
+            # A completed check may have differences. A failed one cannot
+            # conclude that the two sides match, even with an empty report.
+            outcome, error = None, outcome.message or _("The verification failed")
         if outcome is None and not error:
             error = _("The preview failed")
         preview.outcome, preview.error, preview.finished = outcome, error, time.time()
@@ -956,11 +1039,17 @@ class Engine(TrashService, ConflictService, GObject.Object):
         for callback in listeners:
             callback(outcome, error)
         pair = self.cfg.pair(pair_id)
-        if outcome is None:
-            rt.preview = None
+        if outcome is None or (preview.mode is not Mode.CHECK and not outcome.complete):
+            if outcome is None:
+                rt.preview = None
+            if not listeners and preview.reason == "verify" and not preview.stale:
+                self.emit("attention", pair_id, "error", error)
+            elif not listeners and preview.reason == "preview" and not preview.stale:
+                self.emit("attention", pair_id, "preview-failed",
+                          error or (outcome and plain_reason(outcome.message)) or _("The preview failed"))
         elif (preview.reason == "ahead" and preview.mode is Mode.RESYNC and not preview.force and pair is not None
-              and not pair.initialized and outcome.result is Result.OK and outcome.plan.empty
-              and not outcome.plan.refused and not outcome.plan.errors and not preview.stale
+              and not pair.initialized and outcome.plan.empty
+              and not outcome.plan.refused and not preview.stale
               and not pair.paused and not self.cfg.paused_all and not self.blocked_reason()):
             # a first alignment with nothing to align (the two folders already
             # match): nothing for the user to decide, so it goes on its own
@@ -989,7 +1078,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
     def _want_preview_ahead(self, pair: Pair, rt: PairRuntime) -> None:
         """A pair waiting for the user: its preview, prepared once things are
         quiet, opens at once when the user looks."""
-        if self.review_args(pair.id) is None:
+        if self._closing or self.login_required or self.review_args(pair.id) is None:
             return
         if rt.ahead_source:
             GLib.source_remove(rt.ahead_source)
@@ -1037,7 +1126,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
                 GLib.idle_add(lambda: callback(None, _("This folder is no longer synced.")) and False)
             return False
         kept = rt.preview
-        if (kept is None or kept.running or kept.outcome is None or kept.stale or not kept.fresh()
+        if (kept is None or not kept.fresh() or not kept.outcome.complete or mode is Mode.CHECK
                 or (kept.mode, kept.force) != (mode, force)):
             if callback:
                 GLib.idle_add(lambda: callback(None, _("The preview is no longer current.")) and False)
@@ -1086,6 +1175,11 @@ class Engine(TrashService, ConflictService, GObject.Object):
         pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
         if pair is None or rt is None or not jobs.write_filters(self.paths, pair, text):
             return False
+        if rt.unreadable_dirs and rt.task and rt.run is None and not rt.task.dry_run:
+            rt.task.cancelled = True
+            rt.before_run = (Status.NEEDS_REPAIR, _("The exclusions changed"))
+        rt.unreadable_dirs = ()
+        self._cancel_retry(rt)
         self.invalidate_preview(pair_id)
         self._follow_filters(pair, rt)
         if pair.initialized:
@@ -1139,9 +1233,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
             # its turn comes after another folder's sync, which may take hours:
             # the run in the queue is the retry, and the views say what it
             # waits for (waits_behind) instead of an error counting down
-            if rt.retry_source:
-                GLib.source_remove(rt.retry_source)
-                rt.retry_source = 0
+            self._cancel_retry(rt)
             pair = self.cfg.pair(task.pair_id)
             if rt.status is Status.ERROR and pair is not None:
                 self._set_status(pair, rt, Status.PENDING)
@@ -1160,7 +1252,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
     def _next(self) -> bool:
         """Fill the free lanes: the real run, the preview. A pair already busy
         in the other lane waits."""
-        if self._shutdown_cb or self._closing:
+        if self._shutdown_cb or self._closing or self._checking_login:
             return False
         for dry in (False, True):
             if (self.previewing if dry else self.active) is not None:
@@ -1215,11 +1307,13 @@ class Engine(TrashService, ConflictService, GObject.Object):
         if task.reason != "confirmed":          # a confirmation remembers what it answered
             rt.before_run = (rt.status, rt.message)
         if not task.dry_run:
+            self._cancel_retry(rt)
             self._set_status(pair, rt, Status.SYNCING, _("Preparing…"))
         else:
             self.emit("pair-changed", pair.id)
         koofr_root = jobs.remote_root(pair, self.dev_remote)
         cfg, paths, rclone, creds = self.cfg, self.paths, self.rclone, self.creds
+        blocked_dirs = rt.unreadable_dirs
         # an automatic run waits for the files being written, but not for ever
         wait = (task.reason not in ("manual", "confirmed", "preview", "verify") and not task.dry_run
                 and (not rt.busy_since or time.monotonic() - rt.busy_since < BUSY_WAIT_MAX_S))
@@ -1230,8 +1324,14 @@ class Engine(TrashService, ConflictService, GObject.Object):
 
         def work():
             free = busy = changes = damaged = links = None
+            denied = ()
             self._outwait_bisync_lock(pair, rt, task)
             try:
+                if blocked_dirs and not task.dry_run and os.path.isfile(preflight.marker_path(pair)):
+                    if problems := preflight.check_root_identity(pair):
+                        raise jobs.NotReady(problems)
+                    if remaining := preflight.still_unreadable(pair.local, blocked_dirs):
+                        raise preflight.UnreadableDirectories(remaining)
                 if self.dev_remote:
                     os.makedirs(koofr_root, exist_ok=True)
                 env = koofr_env(creds.user, creds.obscured)
@@ -1279,6 +1379,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
                     if task.bases is not None:
                         task.base_counts = tuple(filetree.folder_counts(side) for side in task.bases)
                     task.counts = listings.counts(paths.workdir(pair.id))
+            except preflight.UnreadableDirectories as e:
+                result, denied = (None, None, ""), e.paths
             except jobs.Busy as e:
                 result, busy = (None, None, ""), e.paths
             except jobs.TooManyChanges as e:
@@ -1294,7 +1396,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
             except Exception as e:      # said, never a lane taken for good
                 complain(f"preparing a run of {pair.name}", e)
                 result = (None, None, f"{type(e).__name__}: {e}")
-            GLib.idle_add(self._start_prepared, task, *result, free, busy, changes, damaged, links)
+            GLib.idle_add(self._start_prepared, task, *result, free, busy, changes, damaged, links, denied)
 
         threading.Thread(target=work, name=f"prepare-{pair.id}", daemon=True).start()
 
@@ -1323,7 +1425,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
 
     def _start_prepared(self, task: Task, job, argv, error: str, free: int | None = None,
                         busy: list[str] | None = None, changes=None, damaged: str | None = None,
-                        links: list | None = None) -> bool:
+                        links: list | None = None, denied: tuple[str, ...] = ()) -> bool:
         """The run prepared in a thread: start it, unless things changed
         meanwhile (shutdown, pair removed or paused, Stop pressed), or files
         already in sync are being written (`busy`): then it waits for them."""
@@ -1376,6 +1478,24 @@ class Engine(TrashService, ConflictService, GObject.Object):
             restore()
             GLib.idle_add(self._next)
             return False
+        if denied:
+            message = access_message(denied)
+            outcome = Outcome(Result.RETRY, 1, message, unreadable_dirs=denied)
+            if not task.dry_run:
+                rt.last_outcome = outcome
+                if task.reason == "confirmed" or rt.filters_changed:
+                    # A blocked confirmation must not become an ordinary sync.
+                    status = rt.before_run[0] if not rt.filters_changed else Status.NEEDS_REPAIR
+                    self._set_status(pair, rt, status, message)
+                else:
+                    self._wait_for_access(pair, rt, denied)
+                self.emit("run-finished", pair.id, "manual" if task.asked else task.reason)
+            if task.callback:
+                task.callback(outcome, "")
+            GLib.idle_add(self._next)
+            return False
+        if not task.dry_run and not error:
+            rt.unreadable_dirs = ()
         if busy:
             if not rt.busy_since:
                 rt.busy_since = time.monotonic()
@@ -1453,7 +1573,9 @@ class Engine(TrashService, ConflictService, GObject.Object):
             return fail(f"{type(e).__name__}: {e}")
         self._set_lane(task, task)
         rt.run, rt.task = run, task
-        rt.last_failure = ""
+        task.login_serial = self.login_serial
+        if not task.dry_run:
+            rt.last_failure = ""
         rt.ran_resync = job.request.mode is Mode.RESYNC
         rt.backup_run = job.request.backup_dir1.name if not task.dry_run else ""
         rt.pending_refused = job.refused
@@ -1613,6 +1735,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
         GLib.idle_add(self._next)
 
     def _handle_outcome(self, pair: Pair, rt: PairRuntime, task: Task, outcome: Outcome) -> None:
+        if outcome.remote_denial == "401" and outcome.result is not Result.CANCELLED:
+            self._check_login(task.login_serial)
         if task.mode is Mode.CHECK:
             return          # a verification changes nothing and decides nothing (its dialog has the outcome)
         if not task.dry_run and rt.backup_run:
@@ -1625,6 +1749,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
             self.emit("root-changed", pair.id)
         if task.dry_run:
             return          # a preview decides nothing (its dialog has the outcome)
+        previous = rt.last_outcome
         rt.last_outcome = outcome
         result = outcome.result
         if result is Result.OK:
@@ -1686,7 +1811,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
             else:
                 self._set_status(pair, rt, self._idle_status(pair, rt))
         elif (result is Result.NEEDS_CONFIRMATION and task.reason == "confirmed" and task.max_delete is not None
-              and not task.force and outcome.safety == "all-changed"):
+              and not task.force and outcome.safety == "all-changed" and not outcome.unreadable_dirs
+              and not outcome.remote_denial):
             # the deletions passed the bound of the confirmed preview (bisync
             # checks them first); every file changed, as the preview showed:
             # once more, past that check, with the callback for the real end
@@ -1699,11 +1825,29 @@ class Engine(TrashService, ConflictService, GObject.Object):
             message = safety_message(outcome)
             self._set_status(pair, rt, Status.NEEDS_CONFIRMATION, message)
             self.emit("attention", pair.id, "confirm", message)
+        elif (outcome.unreadable_dirs and result is Result.RETRY and task.mode is Mode.SYNC
+              and task.reason != "confirmed" and not rt.filters_changed):
+            self._wait_for_access(pair, rt, outcome.unreadable_dirs)
+        elif outcome.remote_denial and result is Result.RETRY:
+            code = outcome.remote_denial
+            message = denial_message(code)
+            if task.reason == "confirmed" or task.mode is Mode.RESYNC or rt.ran_resync or rt.filters_changed:
+                status = rt.before_run[0]
+                if rt.filters_changed or status not in (Status.NEEDS_CONFIRMATION, Status.NEEDS_REPAIR, Status.NEEDS_SETUP):
+                    status = Status.NEEDS_REPAIR
+                self._set_status(pair, rt, status, message)
+            else:
+                delay = self._schedule_retry(pair, rt, busy=True)
+                rt.last_failure = _("{problem} Checking again in {n} min.").format(problem=message, n=delay)
+                self._set_status(pair, rt, Status.ERROR, rt.last_failure)
+            if code == "403" and (previous is None or previous.remote_denial != code):
+                self.emit("attention", pair.id, "error", message)
         elif result is Result.NEEDS_REPAIR and (outcome.empty_side or outcome.root_missing):
             self._side_gone(pair, rt, outcome)
-        elif result is Result.NEEDS_REPAIR:
+        elif result is Result.NEEDS_REPAIR or outcome.unreadable_dirs:
             # a line a person can read; the whole error stays as a detail
-            message, rt.detail = plain_reason(outcome.message), outcome.message
+            message = access_message(outcome.unreadable_dirs) if outcome.unreadable_dirs else plain_reason(outcome.message)
+            rt.detail = outcome.message
             if rt.filters_changed:          # bisync noticed the new exclusions too: say it in Spola's words
                 rt.filters_changed = False
                 message, rt.detail = _("The exclusions changed"), ""
@@ -1716,13 +1860,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
                 self.request_sync(pair.id, "rerun")
         else:
             locked = "prior lock file" in (outcome.message or "")
-            delays = BUSY_DELAYS_MIN if outcome.busy else RETRY_DELAYS_MIN
-            delay = 3 if locked else delays[min(rt.retries, len(delays) - 1)]
-            if not locked:
-                rt.retries += 1
-            if rt.retry_source:
-                GLib.source_remove(rt.retry_source)
-            rt.retry_source = GLib.timeout_add_seconds(delay * 60, self._retry, pair.id)
+            delay = self._schedule_retry(pair, rt, busy=outcome.busy, locked=locked)
             message = outcome.message or _("The sync stopped with an error.")
             if locked:
                 # bisync's own lock, left by a run that ended abruptly (a crash, a
@@ -1740,6 +1878,40 @@ class Engine(TrashService, ConflictService, GObject.Object):
             self._set_status(pair, rt, Status.ERROR, message)
             if rt.retries == 3:
                 self.emit("attention", pair.id, "error", message)
+
+    def _cancel_pair_timers(self, rt: PairRuntime) -> None:
+        self._cancel_retry(rt)
+        for source in (rt.debounce_source, rt.ahead_source, rt.busy_source):
+            if source:
+                GLib.source_remove(source)
+        rt.debounce_source = rt.ahead_source = rt.busy_source = 0
+
+    @staticmethod
+    def _cancel_retry(rt: PairRuntime) -> None:
+        if rt.retry_source:
+            GLib.source_remove(rt.retry_source)
+            rt.retry_source = 0
+
+    def _schedule_retry(self, pair: Pair, rt: PairRuntime, *, busy=False, locked=False) -> int:
+        delays = BUSY_DELAYS_MIN if busy else RETRY_DELAYS_MIN
+        delay = 3 if locked else delays[min(rt.retries, len(delays) - 1)]
+        if not locked:
+            rt.retries += 1
+        self._cancel_retry(rt)
+        if not self._closing:
+            rt.retry_source = GLib.timeout_add_seconds(delay * 60, self._retry, pair.id)
+        return delay
+
+    def _wait_for_access(self, pair: Pair, rt: PairRuntime, paths: tuple[str, ...]) -> None:
+        first = not rt.unreadable_dirs
+        rt.unreadable_dirs = paths
+        delay = self._schedule_retry(pair, rt)
+        message = _("{problem}. Checking again at {time}.").format(
+            problem=access_message(paths), time=time.strftime("%H:%M", time.localtime(time.time() + 60 * delay)))
+        rt.last_failure = message
+        self._set_status(pair, rt, Status.ERROR, message)
+        if first:
+            self.emit("attention", pair.id, "error", message)
 
     def _retry(self, pair_id: str) -> bool:
         rt = self.runtime.get(pair_id)
@@ -1893,11 +2065,11 @@ class Engine(TrashService, ConflictService, GObject.Object):
 
     def _poll_activity(self) -> bool:
         creds = self.creds
-        if (self._activity_busy or creds is None or not creds.password or not self.feed_enabled
+        if (self._activity_busy or self._checking_login or creds is None or not creds.password or not self.feed_enabled
                 or self.blocked_reason() or not any(p.initialized and not p.paused for p in self.cfg.pairs)):
             return True
         self._activity_busy = True
-        since, mount_id = self._activity_since, self.cfg.mount_id
+        since, mount_id, serial = self._activity_since, self.cfg.mount_id, self.login_serial
 
         def work():
             try:
@@ -1905,13 +2077,15 @@ class Engine(TrashService, ConflictService, GObject.Object):
                 result = (mount, koofr_api.activity(creds.user, creds.password, mount, since)), None
             except Exception as e:          # an API answer not as expected, too: the feed falls back
                 result = None, e
-            GLib.idle_add(self._activity_done, *result)
+            GLib.idle_add(self._activity_done, *result, serial)
 
         threading.Thread(target=work, name="koofr-activity", daemon=True).start()
         return True
 
-    def _activity_done(self, result, error) -> bool:
+    def _activity_done(self, result, error, serial=None) -> bool:
         self._activity_busy = False
+        if self._closing or (serial is not None and serial != self.login_serial):
+            return False
         if error is not None or result is None:
             self._set_feed(False)
             return False
@@ -1943,6 +2117,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
         return True
 
     def _on_conditions(self, *_args) -> None:
+        if self._closing:
+            return
         if not self.blocked_reason():
             self.sync_all("conditions")
         else:

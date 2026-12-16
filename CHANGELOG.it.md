@@ -7,6 +7,17 @@ per le versioni precedenti fa fede CHANGELOG.md, in inglese).
 
 ## [Unreleased]
 
+## [0.3.55] - 2026-12-16
+
+### Correzioni
+- Se Spola non riesce a leggere una cartella locale, elenca i percorsi bloccati e li ricontrolla in background. Le altre coppie possono continuare a sincronizzarsi. La sincronizzazione ordinaria riprende quando torna l’accesso e i controlli di sicurezza lo consentono.
+- Spola verifica il rifiuto dell’accesso al conto prima di chiedere una nuova password per applicazioni. Se Koofr nega l’accesso a una cartella, Spola riprova le operazioni sicure a intervalli crescenti.
+- Un’anteprima incompleta non si può confermare. Se la verifica fallisce, Spola non segnala più che tutti i file coincidono.
+
+### Modifiche
+- La scheda della cartella mostra l’avanzamento dell’anteprima in background. «Mostra anteprima» riapre lo stesso confronto. Durante l’anteprima i file restano invariati.
+- La finestra di riparazione mostra entrambe le possibilità e spiega quando potrebbero tornare i file eliminati. Il tasto Invio seleziona «Non ora».
+
 ## [0.3.54] - 2026-12-07
 
 ### Correzioni

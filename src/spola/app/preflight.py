@@ -22,7 +22,7 @@ from pathlib import Path
 from spola.data import listings
 from .config import Config, Pair, normalize_remote
 from spola.i18n import _
-from spola.core.places import remote_within, within
+from spola.core.places import relative, remote_within, within
 
 # Koofr limits (koofr.eu help pages): 255 characters per name, 1023 per path,
 # nothing outside the Unicode Basic Multilingual Plane (most emoji).
@@ -693,6 +693,35 @@ class Refused:
     other: str = ""  # case-collision: the name synced in its place
 
 
+class UnreadableDirectories(Exception):
+    """Incomplete local listing. No exclusion or deletion can be inferred."""
+
+    def __init__(self, paths: Iterable[str]):
+        self.paths = tuple(sorted(set(paths)))
+        super().__init__(*self.paths)
+
+
+def still_unreadable(root: str, paths: tuple[str, ...]) -> tuple[str, ...]:
+    """Probe only previously denied folders. A missing or replaced path
+    means we need the full preflight again, not that it is empty."""
+    blocked = []
+    for rel in paths:
+        here = root
+        try:
+            for part in rel.split("/"):
+                here = os.path.join(here, part)
+                if os.path.islink(here) or os.path.isjunction(here):
+                    break
+            else:
+                with os.scandir(here) as entries:
+                    next(entries, None)
+        except PermissionError:
+            blocked.append(rel)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+    return tuple(blocked)
+
+
 def refused_paths(root: str, remote_root: str = "/", known: frozenset[str] = frozenset(),
                   skip=lambda rel: False, limit: int = 5000) -> list[Refused]:
     """What a run must leave out because Koofr would refuse it. One refused
@@ -701,8 +730,22 @@ def refused_paths(root: str, remote_root: str = "/", known: frozenset[str] = fro
     name is left out whole. Of names that differ only in case, the one already
     synced (in `known`, the last listing) is kept, otherwise the first in order."""
     refused: list[Refused] = []
+    denied = []
+
+    def refuse(item: Refused) -> None:
+        # Bound the report, never the walk: even the last folder may be unreadable.
+        if len(refused) < limit:
+            refused.append(item)
+
+    def failed(error: OSError) -> None:
+        rel = relative(error.filename, root) if error.filename else None
+        if rel and isinstance(error, PermissionError):
+            denied.append(rel)
+        elif not (rel and isinstance(error, FileNotFoundError)):
+            raise error
+
     remote_prefix = len(normalize_remote(remote_root).rstrip("/"))
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, onerror=failed):
         rel_dir = os.path.relpath(dirpath, root).replace("\\", "/")
         rel_dir = "" if rel_dir == "." else rel_dir
         # an NTFS junction is never synced (rclone --skip-links): its names are none of Koofr's business
@@ -714,23 +757,23 @@ def refused_paths(root: str, remote_root: str = "/", known: frozenset[str] = fro
             if skip(rel + ("/" if is_dir else "")):
                 continue
             if _non_bmp(name):
-                refused.append(Refused(rel, is_dir, "emoji"))
+                refuse(Refused(rel, is_dir, "emoji"))
             elif remote_prefix + 1 + len(rel) > KOOFR_MAX_PATH:
-                refused.append(Refused(rel, is_dir, "long-path"))
+                refuse(Refused(rel, is_dir, "long-path"))
             else:
                 groups.setdefault(unicodedata.normalize("NFC", name).casefold(), []).append((name, is_dir))
                 continue
-            if len(refused) >= limit:
-                return refused
         for members in groups.values():
             members.sort()
             kept = next((m for m in members if _rel(rel_dir, m[0]) in known), members[0])
             for name, is_dir in members:
                 if (name, is_dir) != kept:
-                    refused.append(Refused(_rel(rel_dir, name), is_dir, "case-collision", kept[0]))
+                    refuse(Refused(_rel(rel_dir, name), is_dir, "case-collision", kept[0]))
                 elif is_dir:
                     keep_dirs.append(name)
         dirnames[:] = [d for d in dirnames if d in keep_dirs]
+    if denied:
+        raise UnreadableDirectories(denied)
     return refused
 
 

@@ -13,11 +13,11 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from spola.app import plan_text, preflight  # noqa: E402
-from spola.app.rclone import Mode, Outcome, Result  # noqa: E402
+from spola.app.rclone import Mode, Outcome  # noqa: E402
 from spola.core import filetree  # noqa: E402
 from spola.i18n import _, count, ngettext  # noqa: E402
 from . import plan_tree  # noqa: E402
-from .ui import escape, header_bar, show_in_pair, tell, when  # noqa: E402
+from .ui import escape, header_bar, preview_progress, show_in_pair, tell, when  # noqa: E402
 from .rename_dialog import RenameDialog  # noqa: E402
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ class PreviewDialog(Adw.Dialog):
                                          subtitle=_("Nothing is changed while the preview runs."), subtitle_lines=2)
         self.spinner_row.add_prefix(Adw.Spinner())
         self.spinner_group.add(self.spinner_row)
-        background = Adw.ButtonRow(title=_("Continue in Background"))
+        background = Adw.ButtonRow(title=_("Continue Preview in Background"))
         background.connect("activated", lambda *_: self.close())
         self.spinner_group.add(background)
         self.info_group: Adw.PreferencesGroup | None = None
@@ -109,15 +109,7 @@ class PreviewDialog(Adw.Dialog):
         preview = rt.preview if rt else None
         if not self.waiting or preview is None or not preview.running:
             return
-        if rt.task is not preview.task:
-            text = (_("Waiting for this folder's sync to finish…") if rt.task is not None
-                    else _("Waiting for another preview to finish…"))
-        elif rt.run is None:
-            text = _("Looking at the files on this computer…")
-        else:
-            listed = int((preview.stats or {}).get("listed") or 0)
-            text = (ngettext("{n} file or folder compared so far", "{n} files and folders compared so far",
-                             listed).format(n=count(listed)) if listed else _("Listing the files on both sides…"))
+        text = preview_progress(rt)
         self.spinner_row.set_subtitle(escape(text + "\n" + _("Nothing is changed while the preview runs.")))
 
     def _changed(self) -> None:
@@ -195,11 +187,16 @@ class PreviewDialog(Adw.Dialog):
         self._info(outcome)
         self._links(outcome)
         self.page.add(group)
-        if outcome.result is not Result.OK and not plan.empty:
-            group.set_description(_("Note: {message}").format(message=outcome.message))
-        elif outcome.result is not Result.OK:
+        if not outcome.complete:
             group.add(Adw.ActionRow(title=_("The preview stopped"),
-                                    subtitle=GLib.markup_escape_text(outcome.message or ""), subtitle_lines=4))
+                                    subtitle=escape(outcome.message or _("The preview failed")), subtitle_lines=4))
+            if outcome.unreadable_dirs:
+                folders = Adw.ButtonRow(title=_("Show Folders"))
+                folders.connect("activated", lambda *_: self.window.show_blocked(self.pair_id, outcome.unreadable_dirs, self))
+                group.add(folders)
+            retry = Adw.ButtonRow(title=_("Refresh"))
+            retry.connect("activated", lambda *_: self._start(refresh=True))
+            group.add(retry)
             return
         if plan.empty:
             group.add(Adw.ActionRow(title=plan_text.nothing_to_do()))

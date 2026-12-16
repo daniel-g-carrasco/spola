@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import _setup
@@ -385,6 +386,37 @@ class NameScanTest(unittest.TestCase):
             (Path(tmp) / "SyncTrash").mkdir()
             (Path(tmp) / "SyncTrash" / "a\U0001F600").write_text("x")
             self.assertEqual(scan_names(tmp, skip=lambda rel: rel.startswith("SyncTrash")), [])
+
+
+class AccessTest(unittest.TestCase):
+    def test_denied_is_not_empty_and_excluded_is_not_inspected(self):
+        from spola.app import preflight
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("blocked", "omitted", "gone", "other"):
+                (Path(root) / name).mkdir()
+            scan = os.scandir
+            visited = []
+
+            def denied(path):
+                name = Path(path).name
+                visited.append(name)
+                if name == "gone":
+                    raise FileNotFoundError(2, "gone", path)
+                if name in ("blocked", "other", "omitted"):
+                    raise PermissionError(13, "denied", path)
+                return scan(path)
+
+            with mock.patch.object(os, "scandir", denied):
+                with self.assertRaises(preflight.UnreadableDirectories) as exc:
+                    refused_paths(root, skip=lambda rel: rel == "omitted/")
+                self.assertEqual(exc.exception.paths, ("blocked", "other"))
+                self.assertNotIn("omitted", visited)
+                visited.clear()
+                self.assertEqual(preflight.still_unreadable(root, ("blocked", "gone")), ("blocked",))
+                self.assertEqual(visited, ["blocked", "gone"])
+                (Path(root) / "bad\U0001F334").mkdir()
+                with self.assertRaises(preflight.UnreadableDirectories):
+                    refused_paths(root, limit=1)
 
 
 class RefusedPathsTest(unittest.TestCase):

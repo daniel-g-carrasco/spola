@@ -27,7 +27,8 @@ from spola.app.log import complain  # noqa: E402
 from spola.app import services  # noqa: E402
 from spola.app.paths import in_flatpak  # noqa: E402
 from .tray import MenuItem, TrayIcon  # noqa: E402
-from .ui import SyncAnswers, progress_text, run_summary, run_in_thread, status_badge, status_text, time_left, tray_icon  # noqa: E402
+from .ui import (SyncAnswers, preview_progress, progress_text, run_summary, run_in_thread,  # noqa: E402
+                 status_badge, status_text, time_left, tray_icon, visible_preview)
 from .window import MainWindow, PreferencesDialog, about_dialog  # noqa: E402
 
 SOURCE_ICONS = PACKAGE_DIR.parent.parent / "data" / "icons"
@@ -642,6 +643,11 @@ class SpolaApp(Adw.Application):
             if (left := time_left((rt.stats or {}).get("eta"))):
                 parts.append(left)
             progress = " · ".join(parts)
+        elif engine.previewing is not None and (pair := engine.cfg.pair(engine.previewing.pair_id)):
+            rt = engine.runtime[pair.id]
+            if (preview := visible_preview(rt)) and preview.running:
+                summary = _("Preparing the preview of “{name}”…").format(name=pair.name)
+                progress = preview_progress(rt)
         # the Windows taskbar has no symbolic recolouring: the coloured badge always
         self.tray.set_icon(status_badge(overall) if WINDOWS else tray_icon(overall))
         self.tray.set_tooltip(APP_NAME, summary + (f"\n{progress}" if progress else ""))
@@ -774,16 +780,18 @@ class SpolaApp(Adw.Application):
     def _on_attention(self, _engine, pair_id: str, kind: str, message: str) -> None:
         pair = self.engine.cfg.pair(pair_id)
         name = pair.name if pair else APP_NAME
-        if kind in ("preview-ready", "verify", "verified") and self.window is not None and self.window.is_active():
+        if kind in ("preview-ready", "preview-failed", "verify", "verified") and self.window is not None and self.window.is_active():
             # the window is in front: it says so there, with the button to look
             text = _("The preview of “{name}” is ready").format(name=name) if kind == "preview-ready" \
                 else _("“{name}”: {what}").format(name=name, what=message)
             self.window.toast_review(text, pair_id)
             return
         titles = {
+            "login": _("Sign in to Koofr"),
             "conflicts": _("Conflicts in “{name}”"),
             "resolved": _("Conflicts resolved in “{name}”"),
             "preview-ready": _("The preview of “{name}” is ready"),
+            "preview-failed": _("The preview of “{name}” is incomplete"),
             "confirm": _("“{name}” is waiting for your confirmation"),
             "repair": _("“{name}” needs a repair"),
             "gone": _("“{name}” stopped to keep your files safe"),
@@ -809,7 +817,7 @@ class SpolaApp(Adw.Application):
             # the folder its files are in now: Share on Koofr, where a new link is made
             note.set_default_action_and_target("app.share", GLib.Variant("s", again))
             note.add_button_with_target(_("Share Again…"), "app.share", GLib.Variant("s", again))
-        if kind in ("confirm", "repair", "error", "gone", "settings"):
+        if kind in ("login", "confirm", "repair", "error", "gone", "settings"):
             note.set_priority(Gio.NotificationPriority.HIGH)
         self.send_notification(f"{kind}-{pair_id}", note)
 

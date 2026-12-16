@@ -638,10 +638,35 @@ class Outcome:
     # Koofr was reached and refused: too many requests (429) or an error of
     # its own (5xx). Nothing to repair: the same run later, and more slowly
     busy: bool = False
+    unreadable_dirs: tuple[str, ...] = ()
+    retry_without_resync: bool = False
+    remote_denial: str = ""       # HTTP 401 or 403 from the Koofr backend
+
+    @property
+    def complete(self) -> bool:
+        """A usable comparison, independent of how recent it is."""
+        return (self.result is Result.OK and not self.plan.errors and not self.unreadable_dirs and not self.remote_denial
+                and not (self.stats or {}).get("errors"))
 
 
 # rclone's Koofr backend on an answer it did not expect
 _REFUSED = re.compile(r"invalid response status! got (429|5\d\d)\b", re.IGNORECASE)
+_DENIAL = re.compile(r"\b(?:invalid response status! got |HTTP(?:/[\d.]+)? |status code: )(401|403)\b"
+                     r"|\b(401) unauthorized\b|\b(403) forbidden\b", re.IGNORECASE)
+
+
+def remote_denial(message: str) -> str:
+    """Only an HTTP error, never a number in a file name or response body."""
+    for line in message.partition("; headers:")[0].splitlines():
+        if match := _DENIAL.search(line):
+            return match[match.lastindex]
+    return ""
+
+
+def denial_message(code: str) -> str:
+    if code == "401":
+        return _("Koofr rejected the request (401). Check your app password.")
+    return _("Koofr denied access (403). Check your permissions on Koofr.")
 
 
 def refusal(message: str) -> str:
@@ -657,6 +682,8 @@ def plain_reason(message: str) -> str:
     Koofr's by what it means, anything else by its first line, without the
     headers and the HTML a server's answer drags along. The whole text
     stays with who shows it, as a detail."""
+    if denied := remote_denial(message):
+        return denial_message(denied)
     code = refusal(message)
     if code == "429":
         return _("Koofr received too many requests at once and refused some")
@@ -707,6 +734,20 @@ def relative_path(path: str, roots: list[str]) -> str:
         if path.startswith(root) or (_DRIVE.match(root) and path.casefold().startswith(root.casefold())):
             return path[len(root):]
     return path.lstrip("/")
+
+
+_DENIED_DIR = re.compile(r'failed to open directory "([^"\\]+)": open (.+): (?:access is denied\.?|permission denied)',
+                         re.IGNORECASE)
+_RESILIENT = "Bisync aborted. Error is retryable without --resync due to --resilient mode."
+
+
+def _denied_dir(message: str, root: str) -> str:
+    """Only a directory on the local side. Never trust a log path by itself."""
+    m = _DENIED_DIR.fullmatch(message)
+    if not m or any(part in ("", ".", "..") or ":" in part for part in m[1].split("/")):
+        return ""
+    expected = _strip_remote(root).rstrip("/") + "/" + m[1]
+    return m[1] if _strip_remote(m[2]) == expected else ""
 
 
 def _count_bytes(plan: Plan, ev: Event, into: str) -> None:
@@ -843,9 +884,37 @@ def summarize(exit_code: int, events: list[Event], path1: str, path2: str,
     # ("retryable without --resync"). Asking the user to repair would only
     # make them press a button that runs into the same refusal.
     busy = any(refusal(message) for message in plan.errors)
-    if (network or busy) and result in (Result.NEEDS_REPAIR, Result.RETRY):
+    denied = set()
+    remote = set()
+    only_access = True
+    for message in plan.errors:
+        if rel := _denied_dir(message, path1):
+            denied.add(rel)
+        elif code := remote_denial(message):
+            remote.add(code)
+        elif message not in (_RESILIENT, "Bisync critical error: <nil>",
+                             "There were errors while building listings. Aborting as it is too dangerous to continue.") and not re.fullmatch(
+                r"Failed to bisync with \d+ errors: last error was: bisync aborted"
+                r"|Bisync critical error: march failed with \d+ error\(s\)", message):
+            only_access = False
+    resilient = any(ev.message == _RESILIENT for ev in events)
+    code = next(iter(remote)) if len(remote) == 1 and not denied else ""
+    if (denied or remote) and not cancelled and result is not Result.NEEDS_CONFIRMATION:
+        # A resilient abort while listing is safe to retry. A partial write,
+        # a mixed failure or a missing root still needs the ordinary review.
+        early = bool(code) and result in (Result.RETRY, Result.FAILED) and plan.empty
+        no_writes = early if stats is None else all(
+            stats.get(k) == 0 for k in ("bytes", "transfers", "deletes", "renames"))
+        clean = (only_access and (not remote or bool(code)) and not resync and not empty_side and not root_missing
+                 and (resilient or early) and no_writes
+                 and not kinds.intersection({Kind.COPIED, Kind.DELETED, Kind.MOVED, Kind.BACKUP, Kind.CONFLICT_RENAME}))
+        result = Result.RETRY if clean else Result.NEEDS_REPAIR
+        if code:
+            first_error = denial_message(code)
+    elif (network or busy) and not (empty_side or root_missing) and result in (Result.NEEDS_REPAIR, Result.RETRY):
         result = Result.RETRY
     for name in ("upload", "download", "delete_local", "delete_remote", "replace_local", "conflicts"):
         setattr(plan, name, sorted(set(getattr(plan, name)), key=lambda s: (s.count("/"), s.casefold())))
     return Outcome(result, exit_code, first_error, plan, stats, network, safety, empty_side, root_missing,
-                   excess=excess, busy=busy)
+                   excess=excess, busy=busy, unreadable_dirs=tuple(sorted(denied)), retry_without_resync=resilient,
+                   remote_denial=code)

@@ -17,7 +17,7 @@ from spola import APP_ID, WINDOWS  # noqa: E402
 from spola.app import conflicts, koofr_api  # noqa: E402
 from spola.core import places  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
-from spola.i18n import _, ngettext  # noqa: E402
+from spola.i18n import _, count, ngettext  # noqa: E402
 from spola.app.paths import nearest_folder  # noqa: E402
 from spola.core.progress import progress_fraction, progress_text, time_left  # noqa: E402,F401 (used by the window and the tray)
 from spola.app.rclone import Result, describe  # noqa: E402
@@ -101,12 +101,39 @@ def status_text(status: Status) -> str:
     }[status]
 
 
+def visible_preview(rt):
+    """Keep a review visible until seen. A background verification has its own UI."""
+    preview = rt.preview
+    if (preview and preview.reason in ("preview", "ahead") and rt.status is not Status.SYNCING
+            and (preview.running or (preview.fresh() and not preview.seen))):
+        return preview
+    return None
+
+
+def preview_progress(rt) -> str:
+    preview = rt.preview
+    if rt.task is not preview.task:
+        return (_("Waiting for this folder's sync to finish…") if rt.task is not None
+                else _("Waiting for another preview to finish…"))
+    if rt.run is None:
+        return _("Looking at the files on this computer…")
+    listed = int((preview.stats or {}).get("listed") or 0)
+    if not listed:
+        return _("Listing the files on both sides…")
+    return ngettext("{n} file or folder compared so far", "{n} files and folders compared so far",
+                    listed).format(n=count(listed))
+
+
 def pair_status_text(engine: Engine, pair_id: str) -> str:
     """The status of one pair: a run the user confirmed, waiting its turn,
     says so (not just "changes waiting")."""
     rt = engine.runtime.get(pair_id)
     if rt is None:
         return ""
+    if preview := visible_preview(rt):
+        if preview.running:
+            return _("Preparing preview…")
+        return _("Preview ready") if preview.outcome.complete else _("The preview stopped")
     if rt.status is Status.PENDING and engine.confirmed_waiting(pair_id):
         return _("Confirmed")
     if rt.status is Status.NEEDS_REPAIR and rt.gone:
@@ -136,6 +163,13 @@ def status_detail(engine: Engine, pair_id: str, short: bool) -> str:
     rt = engine.runtime.get(pair_id)
     if rt is None:
         return ""
+    if preview := visible_preview(rt):
+        if preview.running:
+            progress = preview_progress(rt)
+            return progress if short else progress + "\n" + _("Nothing is changed while the preview runs.")
+        if not preview.outcome.complete:
+            return preview.outcome.message or _("The preview failed")
+        return preview_summary(preview)
     if rt.status is Status.SYNCING:
         if syncing_for_real(engine, pair_id):
             return progress_text(rt.stats, rt.activity.deletes_queued)[0]
@@ -181,6 +215,8 @@ def preview_summary(preview) -> str:
         return _("preparing the preview…")
     if not preview.fresh():
         return ""
+    if not preview.outcome.complete:
+        return _("The preview stopped")
     plan = preview.outcome.plan
     if plan.empty:
         return _("nothing to do")

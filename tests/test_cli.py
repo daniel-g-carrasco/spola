@@ -33,6 +33,13 @@ FILES = 60
 
 @unittest.skipUnless(RCLONE, "rclone not installed")
 class CliTest(unittest.TestCase):
+    def test_incomplete_plan_reports_the_error_even_with_exit_zero(self):
+        out = engine_mod.Outcome(engine_mod.Result.OK, 0)
+        out.plan.errors.append("unreadable directory")
+        with contextlib.redirect_stdout(io.StringIO()) as capture:
+            cli._print_plan(out)
+        self.assertEqual(capture.getvalue().strip(), "unreadable directory")
+
     def setUp(self):
         self.addCleanup(setattr, engine_mod, "PREVIEW_AHEAD_DELAY_S", engine_mod.PREVIEW_AHEAD_DELAY_S)
         engine_mod.PREVIEW_AHEAD_DELAY_S = 3600

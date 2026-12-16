@@ -8,6 +8,7 @@ things go right and when they go wrong. Skipped if rclone is not installed.
 
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 import unittest
@@ -85,6 +86,55 @@ class BisyncScenarios(unittest.TestCase):
         return sorted(p.relative_to(root).as_posix().split("/", 1)[1] for p in root.rglob("*") if p.is_file()) if root.exists() else []
 
     # -- scenarios ---------------------------------------------------------------
+
+    def test_denied_subtree_preserves_history_until_access_returns(self):
+        from spola.app.preflight import UnreadableDirectories
+
+        for i in range(25):
+            self.write(self.local, f"ordinary/{i}", str(i))
+        for name in ("edited", "renamed", "deleted"):
+            self.write(self.local, f"held/{name}", "old", age=120)
+        self.align()
+        held = self.local / "held"
+        new = self.local / "new"
+        new.mkdir()
+        self.write(self.remote, "held/edited", "changed on remote")
+        (self.remote / "held/renamed").rename(self.remote / "held/other")
+        (self.remote / "held/deleted").unlink()
+        self.write(self.local, "ordinary/extra", "later")
+        work = self.paths.workdir(self.pair.id)
+        before = {p.name: p.read_bytes() for p in work.glob("*.lst")}
+        self.assertEqual(len(before), 2)
+        for d in (held, new):
+            if _setup.WINDOWS:
+                # The two disposable test directories only. Deny listing,
+                # without inheritance. No change to a real user's folders.
+                subprocess.run(["icacls", str(d), "/deny", "*S-1-1-0:(RD)"], check=True, stdout=subprocess.DEVNULL)
+            else:
+                d.chmod(0)
+        try:
+            if not _setup.WINDOWS and os.geteuid() == 0:
+                self.skipTest("root can read through chmod 0")
+            for mode, preview in ((Mode.SYNC, False), (Mode.RESYNC, True)):
+                with self.assertRaises(UnreadableDirectories) as exc:
+                    self.start(mode, preview)
+                self.assertEqual(exc.exception.paths, ("held", "new"))
+            self.assertEqual(before, {p.name: p.read_bytes() for p in work.glob("*.lst")})
+            self.assertFalse((self.remote / "ordinary/extra").exists())
+            self.assertEqual((self.remote / "held/edited").read_text(), "changed on remote")
+        finally:
+            for d in (held, new):
+                if _setup.WINDOWS:
+                    subprocess.run(["icacls", str(d), "/remove:d", "*S-1-1-0"], check=True, stdout=subprocess.DEVNULL)
+                else:
+                    d.chmod(0o700)
+        out = self.bisync()
+        self.assertIs(out.result, Result.OK, out.message)
+        self.assertEqual((held / "edited").read_text(), "changed on remote")
+        self.assertEqual((held / "other").read_text(), "old")
+        self.assertFalse((held / "deleted").exists())
+        self.assertFalse((held / "renamed").exists())
+        self.assertEqual((self.remote / "ordinary/extra").read_text(), "later")
 
     def test_no_normal_run_before_first_alignment(self):
         with self.assertRaises(jobs.NotReady) as ctx:

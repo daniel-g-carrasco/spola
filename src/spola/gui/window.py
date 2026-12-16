@@ -30,7 +30,7 @@ from .rename_dialog import RenameDialog  # noqa: E402
 from .verify_dialog import VerifyDialog, verification_differences, verification_summary  # noqa: E402
 from .ui import (SyncAnswers, display_path, escape, header_bar, tell, progress_fraction, progress_text, reveal, run_in_thread, run_summary,
                  pair_status_text, place_name, status_badge, status_css, status_detail, status_icon, status_line,
-                 status_text, syncing_for_real, when)
+                 status_text, syncing_for_real, visible_preview, when)
 
 STATE_VERSION = 2       # window.json of the first layout (600 px wide) is ignored
 
@@ -97,7 +97,8 @@ class MainWindow(_WindowBase):
 
         engine.connect("pair-changed", lambda _e, pid: self._update_row(pid))
         engine.connect("pairs-changed", lambda _e: self._rebuild_rows())
-        engine.connect("status-changed", lambda _e: self.update_overall())
+        engine.connect("status-changed", lambda _e: self.show_page() if self.engine.login_required
+                       and self.stack.get_visible_child_name() != "login" else self.update_overall())
         self._answers: Adw.ToastOverlay | None = None
         self._idle_toast: Adw.Toast | None = None
         self._idle_answers = SyncAnswers()
@@ -110,6 +111,10 @@ class MainWindow(_WindowBase):
         signed_in = self.engine.creds is not None
         if not signed_in:
             self.nav.pop_to_tag("folders")
+            self.email.set_editable(not self.engine.login_required)
+            if self.engine.login_required:
+                self.email.set_text(self.engine.cfg.user)
+                self._login_failed(account.rejected_message())
         empty = signed_in and not self.engine.cfg.pairs
         self.stack.set_visible_child_name("list" if signed_in and self.engine.cfg.pairs
                                           else "empty" if signed_in else "login")
@@ -445,8 +450,23 @@ class MainWindow(_WindowBase):
     def review(self, pair_id: str) -> None:
         """Whatever the pair needs a look at: a preview to confirm, the
         conflicts, the files left out; on top of the pair's page."""
+        if self.engine.login_required:
+            self.show_page()
+            return
         rt = self.engine.runtime.get(pair_id)
         if rt is None:
+            return
+        if (preview := visible_preview(rt)) and preview.reason == "preview":
+            self.show_pair(pair_id)
+            if self.engine.review_args(pair_id) == (preview.mode, preview.force):
+                self.open_preview(pair_id)
+            else:
+                PreviewDialog(self, pair_id, preview.mode, preview.force, _("Preview"),
+                              _("What the next sync would do. Nothing is changed."), None).present(self)
+            return
+        if rt.status is Status.ERROR and rt.unreadable_dirs:
+            self.show_pair(pair_id)
+            self.show_blocked(pair_id, rt.unreadable_dirs)
             return
         # the names Koofr refuses, held against the disk before they are shown:
         # a file renamed or deleted since the last run is not one of them
@@ -470,13 +490,34 @@ class MainWindow(_WindowBase):
         elif rt.refused:
             LeftOutDialog(self, pair_id).present(self)
 
+    def show_blocked(self, pair_id: str, paths: tuple[str, ...], parent=None) -> None:
+        pair = self.engine.cfg.pair(pair_id)
+        if pair is None:
+            return
+        dialog = Adw.AlertDialog(heading=_("Folders without read access"),
+                                 body=_("Check the permissions on this computer. No folders have been excluded."))
+        listing = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                               top_margin=8, bottom_margin=8, left_margin=8, right_margin=8)
+        text = "\n".join(os.path.join(pair.local, *path.split("/")) for path in paths)
+        listing.get_buffer().set_text(text)
+        dialog.set_extra_child(Gtk.ScrolledWindow(child=listing, min_content_height=180))
+        dialog.add_response("close", _("Close"))
+        dialog.add_response("copy", _("Copy Paths"))
+        dialog.add_response("open", _("Open Parent Folder"))
+        dialog.set_close_response("close")
+
+        def chosen(_dialog, response):
+            if response == "copy":
+                self.get_clipboard().set(text)
+            elif response == "open":
+                folder = os.path.join(pair.local, *paths[0].split("/")[:-1])
+                Gtk.FileLauncher.new(Gio.File.new_for_path(folder)).launch(self, None, None, None)
+
+        dialog.connect("response", chosen)
+        dialog.present(parent or self)
+
     def ask_repair(self, pair_id: str) -> None:
-        """Spola lost track of the last synced state, but a copy of it was
-        kept after the last successful sync: going back to it and syncing
-        normally keeps every safety check, and is the one thing offered as
-        a button. What rclone said, word for word, and the other way (a new
-        alignment, which brings back what was deleted since) are under
-        "Details": there for who looks for them, not in the way."""
+        """Only for a real repair. Show both choices before the technical details."""
         pair, rt = self.engine.cfg.pair(pair_id), self.engine.runtime.get(pair_id)
         kept = self.engine.kept_listings(pair_id) if pair is not None else []
         if pair is None or rt is None or not kept:
@@ -487,43 +528,33 @@ class MainWindow(_WindowBase):
             body=_("{reason}.\n\n"
                    "Spola can pick up from the last successful sync ({time}): what changed since then is "
                    "synced as usual, with the same safety checks.").format(
-                reason=rt.message.rstrip("."), time=when(stamp)))
+                reason=rt.message.rstrip("."), time=when(stamp)) + "\n\n" +
+                _("A new alignment compares both sides from scratch. Deleted files may return. "
+                  "Review the preview before confirming."))
         dialog.add_response("cancel", _("Not Now"))
+        dialog.add_response("align", _("New Alignment…"))
         dialog.add_response("restore", _("Resume the Sync"))
-        dialog.set_response_appearance("restore", Adw.ResponseAppearance.SUGGESTED)
-        dialog.set_default_response("restore")
+        dialog.set_default_response("cancel")
         dialog.set_close_response("cancel")
 
-        # GNOME's way for what is there for who looks for it: a boxed list
-        # with an expander row; inside, what rclone said as a property row
-        # (selectable, to copy it into a report) and the other way as a row
-        # that opens something, with its arrow
-        details = Adw.ExpanderRow(title=_("Details"))
         if rt.detail and rt.detail.strip() != rt.message:
+            details = Adw.ExpanderRow(title=_("Details"))
             said = Adw.ActionRow(title=_("What rclone said"), use_markup=False, subtitle_selectable=True,
                                  css_classes=["property"])
             said.set_subtitle(rt.detail.strip()[:1500])     # after use_markup: a server's HTML is no markup of ours
             details.add_row(said)
-        align = Adw.ActionRow(
-            title=_("New Alignment…"), activatable=True,
-            subtitle=_("If that state cannot be trusted. The two sides are compared from scratch: what is missing "
-                       "on each side is copied and nothing is deleted, so files deleted since the last sync come "
-                       "back; where both sides have a different version, the newer one wins."))
-        align.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
-        details.add_row(align)
-        rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"], margin_top=6)
-        rows.append(details)
-        dialog.set_extra_child(rows)
+            rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"], margin_top=6)
+            rows.append(details)
+            dialog.set_extra_child(rows)
 
         def chosen(_d, response):
             if response == "restore":
                 if not self.engine.restore_listings(pair_id, name):
                     self.toast(_("The kept state could not be put back: a new alignment is needed."))
 
-        def new_alignment(_row):
-            dialog.close()
-            self.open_preview(pair_id)
-        align.connect("activated", new_alignment)
+            elif response == "align":
+                self.open_preview(pair_id)
+
         dialog.connect("response", chosen)
         dialog.present(self)
 
@@ -660,8 +691,11 @@ class AttentionBanner:
             # the preview the user sent to the background: it goes on, then it is ready
             pair_id, running = background
             name = engine.cfg.pair(pair_id).name
-            self.widget.set_title(escape((_("Preparing the preview of “{name}”…") if running
-                                          else _("The preview of “{name}” is ready")).format(name=name)))
+            preview = engine.runtime[pair_id].preview
+            title = (_("Preparing the preview of “{name}”…") if running else
+                     _("The preview of “{name}” is ready") if preview.outcome.complete else
+                     _("The preview of “{name}” is incomplete"))
+            self.widget.set_title(escape(title.format(name=name)))
             self.widget.set_button_label(_("Show") if running else _("Review"))
             self._do = lambda: self.window.review(pair_id)
             return
@@ -686,7 +720,7 @@ class AttentionBanner:
                 Status.ERROR: _("“{name}” cannot be synced"),
             }[status].format(name=pair.name)
         self.widget.set_title(escape(title))
-        if status is Status.ERROR and len(waiting) == 1:
+        if status is Status.ERROR and len(waiting) == 1 and not engine.runtime[pair_id].unreadable_dirs:
             self.widget.set_button_label(_("Try Again"))
             self._do = lambda: self.window.sync_now(pair_id)
         else:
@@ -694,21 +728,17 @@ class AttentionBanner:
             self.widget.set_button_label(_("Review"))
             self._do = lambda: self.window.review(pair_id)
 
-
     def _background_preview(self, waiting: list[str]) -> tuple[str, bool] | None:
         """(pair id, still running) of a review the user asked for and left
         to run with its dialog closed, or that is ready and not seen yet: the
         running ones first."""
         found = []
         for pair_id in waiting:
-            preview = self.engine.runtime[pair_id].preview
+            preview = visible_preview(self.engine.runtime[pair_id])
             if (preview is None or preview.reason != "preview" or preview.listeners
                     or self.engine.review_args(pair_id) != (preview.mode, preview.force)):
                 continue
-            if preview.running:
-                found.append((0, pair_id, True))
-            elif preview.fresh() and not preview.seen:
-                found.append((1, pair_id, False))
+            found.append((not preview.running, pair_id, preview.running))
         return min(found)[1:] if found else None
 
 
@@ -899,7 +929,8 @@ class PairRow(Adw.ActionRow):
             line += " · " + _("Koofr {path}").format(path=pair.remote)
         self.set_subtitle(escape(line))
         self.set_tooltip_text(line)
-        self.icon.show(rt.status)
+        preview = visible_preview(rt)
+        self.icon.show(Status.SYNCING if preview and preview.running else rt.status)
 
 
 class PairPage(Adw.NavigationPage):
@@ -1037,10 +1068,14 @@ class PairPage(Adw.NavigationPage):
         self.status_row.set_title(escape(pair_status_text(self.engine, self.pair_id)))
         self.status_row.set_subtitle(escape(status_detail(self.engine, self.pair_id, short=False)))
         self.activity.update()
-        self.icon.show(rt.status)
+        preview = visible_preview(rt)
+        preparing = bool(preview and preview.running)
+        self.icon.show(Status.SYNCING if preparing else rt.status)
         syncing = syncing_for_real(self.engine, self.pair_id)
-        self.progress_row.set_visible(syncing)
-        if syncing:
+        self.progress_row.set_visible(syncing or preparing)
+        if preparing:
+            self.progress.pulse()
+        elif syncing:
             fraction = progress_fraction(rt.stats, rt.activity.deletes_queued)
             if fraction is None:
                 self.progress.pulse()
@@ -1048,7 +1083,12 @@ class PairPage(Adw.NavigationPage):
                 self.progress.set_fraction(fraction)
 
         signed_in = self.engine.creds is not None
-        if rt.status is Status.NEEDS_SETUP:
+        blocked = rt.status is Status.ERROR and bool(rt.unreadable_dirs)
+        if preview and preview.reason == "preview":
+            label, css, sensitive = _("Show Preview"), [], True
+        elif blocked:
+            label, css, sensitive = _("Show Folders"), [], True
+        elif rt.status is Status.NEEDS_SETUP:
             label, css, sensitive = _("Align…"), ["suggested-action"], signed_in
         elif rt.status in (Status.NEEDS_REPAIR, Status.NEEDS_CONFIRMATION, Status.CONFLICTS, Status.SKIPPED):
             label, css, sensitive = _("Review…"), ["suggested-action"], True
@@ -1061,7 +1101,10 @@ class PairPage(Adw.NavigationPage):
         self.action_button.set_label(label)
         self.action_button.set_css_classes(css)
         self.action_button.set_sensitive(sensitive)
-        self.sync_button.set_visible(rt.status in (Status.CONFLICTS, Status.SKIPPED))
+        self.sync_button.set_visible(blocked or rt.status in (Status.CONFLICTS, Status.SKIPPED))
+        retry_label = _("Check Again Now") if blocked else _("Sync Now")
+        self.sync_button.set_tooltip_text(retry_label)
+        self.sync_button.update_property([Gtk.AccessibleProperty.LABEL], [retry_label])
         self.sync_button.set_sensitive(signed_in and not pair.paused and not self.engine.cfg.paused_all)
 
         if self.keep.get_active() == pair.paused:
@@ -1105,8 +1148,9 @@ class PairPage(Adw.NavigationPage):
         rt = self.engine.runtime.get(self.pair_id)
         if rt is None:
             return
-        if rt.status in (Status.NEEDS_SETUP, Status.NEEDS_REPAIR, Status.NEEDS_CONFIRMATION,
-                         Status.CONFLICTS, Status.SKIPPED):
+        if (visible_preview(rt) or (rt.status is Status.ERROR and rt.unreadable_dirs)
+                or rt.status in (Status.NEEDS_SETUP, Status.NEEDS_REPAIR, Status.NEEDS_CONFIRMATION,
+                                 Status.CONFLICTS, Status.SKIPPED)):
             self.window.review(self.pair_id)
         elif rt.status is Status.SYNCING:
             self.engine.stop(self.pair_id)

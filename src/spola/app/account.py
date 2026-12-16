@@ -12,13 +12,21 @@ from dataclasses import dataclass, field
 
 from spola.i18n import _
 from .storage import Paths
-from .rclone import koofr_env, no_window, obscure, remote_spec
+from .rclone import denial_message, koofr_env, no_window, obscure, remote_denial, remote_spec
 
 TIMEOUT = 60
 
 
 class AccountError(Exception):
     pass
+
+
+class CredentialsRejected(AccountError):
+    """An explicit 401 on a read-only account query."""
+
+
+def rejected_message() -> str:
+    return _("Koofr refused the e-mail or the app password.")
 
 
 @dataclass
@@ -50,8 +58,11 @@ def _run(rclone: str, paths: Paths, creds: Credentials, *args: str) -> str:
     except subprocess.TimeoutExpired:
         raise AccountError(_("Koofr did not answer in time.")) from None
     if proc.returncode != 0:
-        if "401" in proc.stderr or "nauthorized" in proc.stderr:
-            raise AccountError(_("Koofr refused the e-mail or the app password."))
+        code = remote_denial(proc.stderr)
+        if code == "401":
+            raise CredentialsRejected(rejected_message())
+        if code:
+            raise AccountError(denial_message(code))
         lines = [line for line in proc.stderr.splitlines() if line.strip()]
         detail = next((line for line in reversed(lines) if "ERROR" in line or "Failed" in line),
                       lines[-1] if lines else "")

@@ -34,7 +34,7 @@ from spola.app.preflight import rename_plan, root_identity
 from spola.app import jobs
 from spola.data import listings
 from spola.app import versions as versions_mod
-from spola.app.rclone import Mode, Result
+from spola.app.rclone import Mode, Outcome, Plan, Result
 
 RCLONE = rclone_binary()
 
@@ -752,6 +752,222 @@ class EngineTest(unittest.TestCase):
                         self.engine.runtime["p1"].message)
         self.assertFalse((self.remote / "Shared").exists())
         self.assertEqual(self.engine.runtime["p1"].safety, "")
+
+    def test_access_wait_rechecks_only_blocked_dirs_and_resumes_once(self):
+        self.align()
+        rt = self.engine.runtime["p1"]
+        self.assertTrue(spin_until(lambda: not self.engine.queue and not rt.task, 15))  # seal + verification
+        folders = tuple(f"d{i}" for i in range(32))
+        for name in folders:
+            (self.local / name).mkdir()
+        notices = []
+        self.engine.connect("attention", lambda _e, pid, kind, msg: notices.append(kind))
+        with mock.patch.object(jobs, "refused_paths", side_effect=preflight.UnreadableDirectories(folders)) as scan:
+            self.engine.request_sync("p1", "poll")
+            self.assertTrue(spin_until(lambda: rt.status is Status.ERROR, 5))
+            self.assertEqual(set(rt.unreadable_dirs), set(folders))
+            self.assertFalse(rt.ahead_source)
+            for why in ("local-change", "poll", "conditions", "activity"):
+                self.engine.request_sync("p1", why)
+            self.assertFalse(self.engine.queue)
+            for remaining in (folders, ("d1",)):
+                with mock.patch.object(preflight, "still_unreadable", return_value=remaining) as check:
+                    GLib.source_remove(rt.retry_source)
+                    self.engine._retry("p1")
+                    self.assertTrue(spin_until(lambda: rt.retry_source, 5))
+                    check.assert_called_once()
+                    self.assertCountEqual(rt.unreadable_dirs, remaining)
+            scan.assert_called_once()
+            self.assertEqual(notices, ["error"])
+        (self.local / "ordinary").write_text("ok")
+        self.engine.request_sync("p1", "manual")
+        self.assertTrue(spin_until(lambda: rt.status is Status.OK and (self.remote / "ordinary").exists(), 30))
+        self.assertFalse(rt.retry_source)
+        self.assertFalse(rt.unreadable_dirs)
+
+    def test_an_access_wait_does_not_hold_other_pairs_or_need_a_click(self):
+        self.align()
+        rt = self.engine.runtime["p1"]
+        self.assertTrue(spin_until(lambda: not self.engine.queue and not rt.task, 15))
+        (self.local / "late.txt").write_text("recovered")
+        with mock.patch.object(jobs, "refused_paths", side_effect=preflight.UnreadableDirectories(["held"])):
+            self.engine.request_sync("p1", "poll")
+            self.assertTrue(spin_until(lambda: rt.retry_source, 10))
+        runs = []
+        self.engine.connect("run-finished", lambda _e, pid, why: runs.append(why) if pid == "p1" else None)
+        other = self.other_pair()
+        kept, got = self.preview_of(other.id)
+        self.assertTrue(spin_until(lambda: got))
+        self.assertTrue(kept.outcome.complete)
+        self.assertTrue(self.engine.confirm(other.id, Mode.RESYNC, False))
+        self.assertTrue(spin_until(lambda: other.initialized))
+        self.assertFalse(runs)
+        GLib.source_remove(rt.retry_source)
+        self.engine._retry("p1")
+        self.assertTrue(spin_until(lambda: rt.status is Status.OK and (self.remote / "late.txt").exists()))
+        self.assertEqual(runs, ["retry"])
+        self.assertFalse(rt.retry_source)
+
+    def test_a_read_error_alongside_all_changed_never_forces_a_second_run(self):
+        self.pair.initialized = True
+        rt = self.engine.runtime["p1"]
+        task = engine_mod.Task("p1", reason="confirmed", max_delete=1)
+        out = Outcome(Result.NEEDS_CONFIRMATION, 7, safety="all-changed", unreadable_dirs=("held",))
+        self.engine._handle_outcome(self.pair, rt, task, out)
+        self.assertFalse(self.engine.queue)
+        self.assertIs(rt.status, Status.NEEDS_CONFIRMATION)
+
+    def test_busy_service_wait_survives_local_changes_and_stops_on_shutdown(self):
+        self.pair.initialized = True
+        rt = self.engine.runtime["p1"]
+        self.engine._handle_outcome(self.pair, rt, engine_mod.Task("p1"), Outcome(Result.RETRY, 7, busy=True))
+        self.assertTrue(rt.retry_source)
+        for reason in ("local-change", "remote-change", "poll"):
+            self.engine.request_sync("p1", reason)
+        self.assertFalse(self.engine.queue)
+        self.engine.shutdown(lambda: None)
+        self.assertFalse(rt.retry_source)
+
+    def test_remote_permissions_wait_only_for_this_pair_and_recover(self):
+        self.align()
+        rt = self.engine.runtime["p1"]
+        self.assertTrue(spin_until(lambda: not self.engine.queue and not rt.task))
+        notices = []
+        self.engine.connect("attention", lambda _e, pid, kind, msg: notices.append(kind))
+        denied = Outcome(Result.RETRY, 7, "Denied", remote_denial="403")
+        for _ in range(2):
+            self.engine._handle_outcome(self.pair, rt, engine_mod.Task("p1"), denied)
+            self.assertIs(rt.status, Status.ERROR)
+            self.assertIn("permissions", rt.message)
+            self.assertTrue(rt.retry_source)
+            for why in ("local-change", "activity", "conditions", "poll"):
+                self.engine.request_sync("p1", why)
+            self.assertFalse(self.engine.queue)
+        self.assertEqual(notices, ["error"])
+        self.assertIsNotNone(self.engine.creds)
+        self.assertFalse(self.engine.blocked_reason())
+        (self.local / "recovered.txt").write_text("ok")
+        GLib.source_remove(rt.retry_source)
+        self.engine._retry("p1")
+        self.assertTrue(spin_until(lambda: rt.status is Status.OK and (self.remote / "recovered.txt").exists()))
+        self.assertFalse(rt.retry_source)
+
+    def test_confirmed_401_requires_login_once_then_ordinary_sync(self):
+        self.align()
+        rt = self.engine.runtime["p1"]
+        self.assertTrue(spin_until(lambda: not self.engine.queue and not rt.task))
+        notices = []
+        self.engine.connect("attention", lambda _e, pid, kind, msg: notices.append(kind))
+        denied = Outcome(Result.RETRY, 7, "Denied", remote_denial="401")
+        account = engine_mod.account_mod
+        task = engine_mod.Task("p1", login_serial=self.engine.login_serial)
+        with mock.patch.object(self.engine, "dev_remote", None), mock.patch.object(
+                account, "check", side_effect=account.CredentialsRejected("401")) as check:
+            for _ in range(2):
+                self.engine._handle_outcome(self.pair, rt, task, denied)
+            self.assertTrue(spin_until(lambda: self.engine.creds is None, 5))
+            check.assert_called_once()
+        self.assertTrue(self.engine.login_required)
+        self.assertEqual(notices, ["login"])
+        self.assertFalse(rt.retry_source or rt.ahead_source)
+        self.assertTrue(self.pair.initialized)
+        self.assertTrue(self.engine.sync_now("p1"))
+        self.assertFalse(self.engine.queue)
+        (self.local / "after-login.txt").write_text("ok")
+        self.engine.set_credentials(Credentials("dev", "new"))
+        self.assertFalse(self.engine.login_required)
+        self.assertTrue(spin_until(lambda: rt.status is Status.OK and (self.remote / "after-login.txt").exists()))
+
+    def test_unconfirmed_or_stale_401_never_signs_out_the_account(self):
+        self.pair.initialized = True
+        rt = self.engine.runtime["p1"]
+        denied = Outcome(Result.RETRY, 1, "Denied", remote_denial="401")
+        task = engine_mod.Task("p1", login_serial=self.engine.login_serial)
+        with mock.patch.object(self.engine, "dev_remote", None), mock.patch.object(
+                engine_mod.account_mod, "check", side_effect=TimeoutError()):
+            self.engine._handle_outcome(self.pair, rt, task, denied)
+            self.assertTrue(spin_until(lambda: not self.engine._checking_login, 5))
+        self.assertIsNotNone(self.engine.creds)
+        self.assertTrue(rt.retry_source)
+        self.pair.paused = True
+        new = Credentials("dev", "new")
+        self.engine.set_credentials(new)
+        self.engine._login_checked(task.login_serial, True)
+        self.engine._activity_done(("old-mount", []), None, task.login_serial)
+        self.assertFalse(self.engine.cfg.mount_id)
+        self.assertIs(self.engine.creds, new)
+        self.assertFalse(self.engine.login_required)
+
+    def test_remote_denial_cannot_repeat_a_confirmation(self):
+        self.pair.initialized = True
+        rt = self.engine.runtime["p1"]
+        rt.before_run = Status.NEEDS_CONFIRMATION, "many deletes"
+        task = engine_mod.Task("p1", reason="confirmed", max_delete=1)
+        for result in (Result.RETRY, Result.NEEDS_CONFIRMATION):
+            self.engine._handle_outcome(self.pair, rt, task,
+                                        Outcome(result, 7, safety="all-changed", remote_denial="403"))
+            self.assertIs(rt.status, Status.NEEDS_CONFIRMATION)
+            self.assertFalse(rt.retry_source or self.engine.queue)
+        rt.ran_resync = True
+        rt.before_run = Status.OK, ""
+        self.engine._handle_outcome(self.pair, rt, engine_mod.Task("p1"), Outcome(Result.RETRY, 1, remote_denial="403"))
+        self.assertIs(rt.status, Status.NEEDS_REPAIR)
+        self.assertFalse(rt.retry_source)
+
+    def test_exit_stops_periodic_checks_and_ignores_late_activity(self):
+        rt = self.engine.runtime["p1"]
+        self.engine._want_preview_ahead(self.pair, rt)
+        self.assertTrue(rt.ahead_source)
+        self.pair.initialized = True
+        poll = self.engine._poll_source
+        self.engine.shutdown(lambda: None)
+        self.assertFalse(rt.ahead_source)
+        self.assertIsNone(GLib.MainContext.default().find_source_by_id(poll))
+        self.engine._on_conditions()
+        self.engine._activity_done(("late-mount", []), None)
+        self.assertFalse(self.engine.cfg.mount_id)
+        self.assertFalse(self.engine.queue)
+        self.assertFalse(self.engine._poll_source)
+
+    def test_access_wait_survives_pause_and_change_of_filters_cancels_the_probe(self):
+        self.pair.initialized = True
+        rt = self.engine.runtime["p1"]
+        self.engine._wait_for_access(self.pair, rt, ("held",))
+        message = rt.message
+        self.engine.set_paused("p1", True)
+        self.assertIs(rt.status, Status.PAUSED)
+        self.engine.set_paused("p1", False)
+        self.assertEqual((rt.status, rt.message), (Status.ERROR, message))
+        task = rt.task = self.engine.active = engine_mod.Task("p1", reason="retry")
+        rt.before_run = (Status.ERROR, message)
+        self.engine.set_filters("p1", "- /held/**\n")
+        self.engine._start_prepared(task, None, None, "", denied=("held",))
+        self.assertIs(rt.status, Status.NEEDS_REPAIR)
+        self.assertFalse(rt.unreadable_dirs)
+        self.assertFalse(rt.retry_source)
+
+    def test_denied_verification_never_reports_a_match(self):
+        with mock.patch.object(jobs, "refused_paths", side_effect=preflight.UnreadableDirectories(["held"])):
+            got = []
+            self.engine.verify("p1", lambda out, err: got.append((out, err)))
+            self.assertTrue(spin_until(lambda: got, 10))
+            self.assertIsNone(got[0][0])
+            self.assertIn("Access denied", got[0][1])
+
+    def test_incomplete_background_preview_is_never_ready_or_confirmable(self):
+        told = []
+        self.engine.connect("attention", lambda _e, pid, kind, msg: told.append(kind))
+        for result, files in ((Result.FAILED, []), (Result.FAILED, ["new"]), (Result.OK, ["new"])):
+            with self.subTest(result=result, files=files):
+                rt = self.engine.runtime["p1"]
+                kept = rt.preview = engine_mod.Preview(Mode.RESYNC, False, "preview")
+                task = kept.task = engine_mod.Task("p1", Mode.RESYNC, dry_run=True)
+                out = Outcome(result, 0, "denied", Plan(upload=files, errors=["denied"]))
+                self.engine._preview_finished("p1", task, out, "")
+                self.assertEqual(told.pop(), "preview-failed")
+                self.assertFalse(self.engine.confirm("p1", Mode.RESYNC, False))
+                self.assertFalse(self.engine.queue)
+                self.assertIs(rt.preview.outcome, out)
 
     def test_confirming_needs_the_finished_preview(self):
         # nothing to confirm without the preview, nor while it still runs, nor
@@ -1722,6 +1938,8 @@ class EngineTest(unittest.TestCase):
         # read at sign-in (here: the disk of the local "Koofr")
         self.assertTrue(spin_until(lambda: self.engine.space is not None, 20))
         self.assertGreater(self.engine.space.total, 0)
+        # The host disk itself may have less than 10% free.
+        self.engine._space_read_done(Quota(total=1000, used=100, free=900))
         self.assertFalse(self.engine.low_space)
         changed = []
         self.engine.connect("status-changed", lambda _e: changed.append(1))

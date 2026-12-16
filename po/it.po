@@ -1979,10 +1979,6 @@ msgstr "Confronto delle due cartelle…"
 msgid "Nothing is changed while the preview runs."
 msgstr "Durante l'anteprima non viene cambiato nulla."
 
-#: src/spola/gui/preview_dialog.py:69
-msgid "Continue in Background"
-msgstr "Continua in background"
-
 #: src/spola/gui/preview_dialog.py:113 src/spola/gui/verify_dialog.py:97
 msgid "Waiting for this folder's sync to finish…"
 msgstr "Aspetto che finisca la sincronizzazione di questa cartella…"
@@ -2020,11 +2016,6 @@ msgstr ""
 #: src/spola/gui/preview_dialog.py:145 src/spola/gui/preview_dialog.py:291
 msgid "Refresh"
 msgstr "Aggiorna"
-
-#: src/spola/gui/preview_dialog.py:199
-#, python-brace-format
-msgid "Note: {message}"
-msgstr "Nota: {message}"
 
 #: src/spola/gui/preview_dialog.py:201
 msgid "The preview stopped"
@@ -3023,18 +3014,6 @@ msgstr "Cosa ha detto rclone"
 #: src/spola/gui/window.py:508
 msgid "New Alignment…"
 msgstr "Nuovo allineamento…"
-
-#: src/spola/gui/window.py:509
-msgid ""
-"If that state cannot be trusted. The two sides are compared from scratch: "
-"what is missing on each side is copied and nothing is deleted, so files "
-"deleted since the last sync come back; where both sides have a different "
-"version, the newer one wins."
-msgstr ""
-"Se di quello stato non ci si può fidare. I due lati vengono confrontati da "
-"capo: ciò che manca da ciascun lato viene copiato e nulla viene eliminato, "
-"quindi i file eliminati dopo l'ultima sincronizzazione ricompaiono; dove i "
-"due lati hanno una versione diversa, vince la più recente."
 
 #: src/spola/gui/window.py:521
 msgid "The kept state could not be put back: a new alignment is needed."
@@ -4103,3 +4082,81 @@ msgstr "Motore di sincronizzazione"
 #: src/spola/gui/window.py:2076
 msgid "Measuring the space taken by the logs and backups…"
 msgstr "Misurazione dello spazio occupato da log e backup…"
+
+#: src/spola/app/engine.py:205
+#, python-brace-format
+msgid "Access denied to {n} folder"
+msgid_plural "Access denied to {n} folders"
+msgstr[0] "Accesso negato a {n} cartella"
+msgstr[1] "Accesso negato a {n} cartelle"
+
+#: src/spola/app/engine.py:1797
+#, python-brace-format
+msgid "{problem}. Checking again at {time}."
+msgstr "{problem}. Prossimo controllo alle {time}."
+
+#: src/spola/gui/window.py:524
+msgid "A new alignment compares both sides from scratch. Deleted files may return. Review the preview before confirming."
+msgstr "Un nuovo allineamento confronta di nuovo i due lati. I file eliminati possono ricomparire. Controlla l’anteprima prima di confermare."
+
+#: src/spola/gui/window.py:1101
+msgid "Check Again Now"
+msgstr "Ricontrolla ora"
+
+#: src/spola/gui/window.py:490
+msgid "Check the permissions on this computer. No folders have been excluded."
+msgstr "Controlla i permessi su questo computer. Nessuna cartella è stata esclusa."
+
+#: src/spola/gui/window.py:496
+msgid "Close"
+msgstr "Chiudi"
+
+#: src/spola/gui/window.py:497
+msgid "Copy Paths"
+msgstr "Copia percorsi"
+
+#: src/spola/gui/window.py:489
+msgid "Folders without read access"
+msgstr "Cartelle senza permesso di lettura"
+
+#: src/spola/gui/window.py:498
+msgid "Open Parent Folder"
+msgstr "Apri cartella superiore"
+
+#: src/spola/gui/window.py:1086
+msgid "Show Folders"
+msgstr "Mostra cartelle"
+
+#: src/spola/gui/window.py:1084
+msgid "Show Preview"
+msgstr "Mostra anteprima"
+
+#: src/spola/gui/preview_dialog.py:69
+msgid "Continue Preview in Background"
+msgstr "Continua l’anteprima in background"
+
+#: src/spola/gui/ui.py:135
+msgid "Preparing preview…"
+msgstr "Preparazione dell’anteprima…"
+
+#: src/spola/gui/ui.py:136
+msgid "Preview ready"
+msgstr "Anteprima pronta"
+
+#: src/spola/gui/application.py:793
+#, python-brace-format
+msgid "The preview of “{name}” is incomplete"
+msgstr "Anteprima di «{name}» incompleta"
+
+#: src/spola/app/rclone.py
+msgid "Koofr rejected the request (401). Check your app password."
+msgstr "Koofr ha rifiutato la richiesta (401). Controlla la password per applicazioni."
+
+#: src/spola/app/rclone.py
+msgid "Koofr denied access (403). Check your permissions on Koofr."
+msgstr "Koofr ha negato l’accesso (403). Controlla i tuoi permessi su Koofr."
+
+#: src/spola/app/engine.py
+#, python-brace-format
+msgid "{problem} Checking again in {n} min."
+msgstr "{problem} Ricontrollo tra {n} min."
