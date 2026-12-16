@@ -12,7 +12,9 @@ import subprocess
 import tempfile
 import time
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
+from unittest import mock
 
 import _setup
 from _setup import rclone_binary
@@ -105,16 +107,33 @@ class BisyncScenarios(unittest.TestCase):
         work = self.paths.workdir(self.pair.id)
         before = {p.name: p.read_bytes() for p in work.glob("*.lst")}
         self.assertEqual(len(before), 2)
-        for d in (held, new):
-            if _setup.WINDOWS:
-                # The two disposable test directories only. Deny listing,
-                # without inheritance. No change to a real user's folders.
-                subprocess.run(["icacls", str(d), "/deny", "*S-1-1-0:(RD)"], check=True, stdout=subprocess.DEVNULL)
-            else:
-                d.chmod(0)
-        try:
-            if not _setup.WINDOWS and os.geteuid() == 0:
-                self.skipTest("root can read through chmod 0")
+        with ExitStack() as restrictions:
+            readable = set()
+            scan = os.scandir
+            for d in (held, new):
+                if _setup.WINDOWS:
+                    # Deny listing on the disposable directory only, without inheritance.
+                    subprocess.run(["icacls", str(d), "/deny", "*S-1-1-0:(RD)"], check=True, stdout=subprocess.DEVNULL)
+                    restrictions.callback(subprocess.run, ["icacls", str(d), "/remove:d", "*S-1-1-0"],
+                                          check=True, stdout=subprocess.DEVNULL)
+                else:
+                    d.chmod(0)
+                    restrictions.callback(d.chmod, 0o700)
+                try:
+                    with scan(d) as entries:
+                        next(entries, None)
+                except PermissionError:
+                    continue
+                readable.add(d)
+            if readable:
+                # Some runners can still list a restricted directory. Inject
+                # only that OS error, keeping the real walk, bisync and files.
+                def restricted_scan(path):
+                    if not isinstance(path, int) and Path(path) in readable:
+                        raise PermissionError(13, "Permission denied", path)
+                    return scan(path)
+
+                restrictions.enter_context(mock.patch.object(os, "scandir", restricted_scan))
             for mode, preview in ((Mode.SYNC, False), (Mode.RESYNC, True)):
                 with self.assertRaises(UnreadableDirectories) as exc:
                     self.start(mode, preview)
@@ -122,12 +141,6 @@ class BisyncScenarios(unittest.TestCase):
             self.assertEqual(before, {p.name: p.read_bytes() for p in work.glob("*.lst")})
             self.assertFalse((self.remote / "ordinary/extra").exists())
             self.assertEqual((self.remote / "held/edited").read_text(), "changed on remote")
-        finally:
-            for d in (held, new):
-                if _setup.WINDOWS:
-                    subprocess.run(["icacls", str(d), "/remove:d", "*S-1-1-0"], check=True, stdout=subprocess.DEVNULL)
-                else:
-                    d.chmod(0o700)
         out = self.bisync()
         self.assertIs(out.result, Result.OK, out.message)
         self.assertEqual((held / "edited").read_text(), "changed on remote")
