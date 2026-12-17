@@ -174,7 +174,10 @@ class WindowCase(unittest.TestCase):
 
     def _close(self) -> None:
         for dialog in reversed(list(self.opened)):
-            dialog.force_close()
+            # On Windows the dialog can already be detached before its
+            # closed signal arrives. A second force_close can crash GTK.
+            if dialog.get_root() is not None:
+                dialog.force_close()
         self.window.destroy()
         done = []
         self.engine.shutdown(lambda: done.append(True))

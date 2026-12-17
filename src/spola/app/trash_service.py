@@ -352,11 +352,9 @@ class TrashService:
 
     # -- the copies kept here (versions.py) --------------------------------------------
 
-    def prune_now(self) -> None:
-        """The backups past their retention removed, with rclone's leftover
-        fragments, in a thread (an rmtree of gigabytes): a minute after the
-        start, once a day, and at once when the retention is shortened."""
-        threading.Thread(target=self._prune_backups, name="prune-backups", daemon=True).start()
+    def prune_now(self, plan=None) -> None:
+        """A daily cleanup, or just the groups reviewed when shortening retention."""
+        threading.Thread(target=self._prune_backups, args=(plan,), name="prune-backups", daemon=True).start()
 
     def refresh_versions(self, pair_id: str, then: Callable[[], None] | None = None) -> None:
         """Read the pair's kept copies again, in a thread (a stat walk of
@@ -454,22 +452,25 @@ class TrashService:
             GLib.idle_add(lambda: self.refresh_versions(pair.id) and False)
         threading.Thread(target=work, name=f"manifest-{pair.id}", daemon=True).start()
 
-    def _prune_backups(self) -> bool:
-        # also those of pairs removed since: kept as long as any other backup,
-        # then gone with their folder
-        ids = {p.id for p in self.cfg.pairs}
+    def _prune_backups(self, plan=None) -> bool:
+        approved = None if plan is None else frozenset(plan.runs)
         try:
-            ids |= {d.name for d in (self.paths.data / "backup").iterdir() if d.is_dir()}
+            ids = jobs.backup_pairs(self.paths) if plan is None else {run.pair_id for run in approved}
         except OSError:
-            pass
+            ids = []
         for pair_id in ids:
+            if plan is not None and self.cfg.backup_days != plan.days:
+                return False
             try:
-                if jobs.prune_backups(self.paths, pair_id, self.cfg.backup_days) and self.cfg.pair(pair_id):
+                days = plan.days if plan is not None else self.cfg.backup_days
+                if jobs.prune_backups(self.paths, pair_id, days, approved=approved) and self.cfg.pair(pair_id):
                     GLib.idle_add(lambda pid=pair_id: self.refresh_versions(pid) and False)
-                if self.cfg.pair(pair_id) is None:
+                if plan is None and self.cfg.pair(pair_id) is None:
                     self.paths.backup_dir(pair_id).rmdir()      # only once empty
             except (OSError, ValueError):
                 pass
+        if plan is not None:
+            return True
         # rclone's fragments of downloads cut short (a crash, a kill), a day old
         for pair in list(self.cfg.pairs):
             try:

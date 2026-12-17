@@ -83,6 +83,36 @@ class Commands(unittest.TestCase):
                 server.close()
         self.assertTrue(config.load(self.paths.config_file).pairs[0].needs_realign)
 
+    def test_unexpected_errors_are_private_across_every_command_boundary(self):
+        marker = secrets.token_urlsafe()
+        self.e.dev_remote = None
+        log, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(log), contextlib.redirect_stdout(out):
+            with mock.patch.object(commands, "describe", side_effect=ValueError(marker)):
+                guarded = self.invoke("status", "library", error=True)
+            with mock.patch.object(sharing, "Client") as client:
+                client.return_value.load.side_effect = RuntimeError(marker)
+                worker = self.invoke("sharing", "library", "list", error=True)
+            with control.owner(self.paths):
+                server = control.Server(self.paths, mock.Mock(side_effect=OSError(marker)))
+                try:
+                    remote = control.request(self.paths, {"command": "status"})
+                finally:
+                    server.close()
+            with mock.patch.object(cli, "run", side_effect=Exception(marker)):
+                self.assertEqual(cli.main(["status", "--json"]), 1)
+            with mock.patch.object(config, "save", side_effect=OSError(marker)):
+                failed = self.invoke("settings", "upload_limit_kb", "123", error=True)
+        for response in (guarded, worker, remote, json.loads(out.getvalue())):
+            self.assertEqual(response["error_code"], "command_failed")
+            self.assertNotIn(marker, str(response))
+        self.assertNotIn(marker, str(failed))
+        self.assertIn("command_failed", log.getvalue())
+        self.assertNotIn(marker, log.getvalue())
+        invalid = self.invoke("settings", "pause_on_metered", "42", error=True)
+        self.assertIn("true, false", invalid["error"])
+        self.assertNotIn("error_code", invalid)
+
     def test_json_syntax_error_and_windows_startup_target(self):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.main(["--json", "exclusions"]), 1)
@@ -151,11 +181,57 @@ class Commands(unittest.TestCase):
         with mock.patch.object(self.e, "request_sync"):
             self.invoke("resume", str(self.local))
         self.assertFalse(self.pair.paused)
-        with mock.patch.object(preferences, "expiry", return_value=(2, 45)), mock.patch.object(self.e, "prune_now") as prune:
-            code = self.invoke("settings", "backup_days", "1")["confirm"]
+
+    def test_network_notification_cannot_start_a_sync_during_an_offline_command(self):
+        with mock.patch.object(self.e, "blocked_reason", return_value=""), mock.patch.object(self.e, "sync_all") as sync:
+            self.e._on_conditions()
+            sync.assert_not_called()
+            self.e.watch_folders = True
+            try:
+                self.e._on_conditions()
+                sync.assert_called_once_with("conditions")
+            finally:
+                self.e.watch_folders = False
+
+    def test_retention_rechecks_exact_backup_identities(self):
+        pair = self.pair.id
+        root = self.paths.backup_dir(pair)
+        run = root / "20200101-000000"
+        run.mkdir(parents=True)
+        (run / "first").write_bytes(b"same")
+        removed = self.paths.backup_dir("removed") / run.name
+        removed.mkdir(parents=True)
+        with mock.patch.object(self.e, "prune_now") as prune:
+            args = ("settings", "backup_days", "1")
+            with self.assertRaises(ValueError):
+                preferences.apply(self.e, "backup_days", 1)
+            preview = self.invoke(*args)
+            self.assertEqual(preview["preview"]["runs"], 2)
+            (run / "first").rename(run / "second")
+            self.invoke(*args, "--confirm", preview["confirm"], error=True)
             prune.assert_not_called()
-            self.invoke("settings", "backup_days", "1", "--confirm", code)
+            self.assertGreater(self.cfg.backup_days, 1)
+            preview = self.invoke(*args)
+            run = run.rename(root / "20200102-000000")
+            self.invoke(*args, "--confirm", preview["confirm"], error=True)
+            prune.assert_not_called()
+            before = self.cfg.backup_days
+            code = self.invoke(*args)["confirm"]
+            with mock.patch.object(config, "save", side_effect=OSError()), contextlib.redirect_stderr(io.StringIO()):
+                self.invoke(*args, "--confirm", code, error=True)
+            prune.assert_not_called()
+            self.assertEqual(self.cfg.backup_days, before)
+            self.invoke(*args, "--confirm", self.invoke(*args)["confirm"])
             prune.assert_called_once()
+            plan = prune.call_args.args[0]
+        # A late change between confirmation and actual cleanup is not approved.
+        (run / "second").rename(run / "third")
+        added = root / "20200103-000000"
+        added.mkdir()
+        self.e._prune_backups(plan)
+        self.assertTrue((run / "third").is_file())
+        self.assertTrue(added.is_dir())
+        self.assertFalse(removed.exists())
 
     def test_review_is_bound_to_the_new_dry_run(self):
         p = self.pair
@@ -276,6 +352,38 @@ class Commands(unittest.TestCase):
         with mock.patch.object(self.e, "restore_from_trash", side_effect=lambda p, files, progress, done:
                                done(trash.Result(restored=len(files)), 0, "") or True):
             self.assertEqual(self.invoke("restore-trash", "library", "12", "/library/one")["restored"]["restored"], 1)
+
+    def test_sharing_discards_late_links_and_stops_before_writing(self):
+        self.e.dev_remote = None
+        self.e.app = mock.Mock()
+        client = mock.Mock()
+        state = sharing.Snapshot(link=sharing.Link(id="link", url="https://example.org"))
+
+        def pending(_path):
+            # The worker is done, but the result has not reached the main loop.
+            GLib.idle_add(lambda: setattr(self.e.cfg, "mount_id", "another"))
+            return state
+
+        with mock.patch.object(sharing, "Client", return_value=client):
+            client.load.side_effect = pending
+            result = self.invoke("copy-link", "library", error=True)
+            self.assertNotIn("url", result)
+            self.e.app.copy_share_url.assert_not_called()
+
+            def changed(_path):
+                self.e.login_serial += 1
+                return state
+            client.load.side_effect = changed
+            self.invoke("sharing", "library", "revoke", error=True)
+            client.revoke_links.assert_not_called()
+
+        session = sharing.Session(self.e)
+        bound = session.client()
+        self.e.creds = account.Credentials("other", "")
+        with mock.patch.object(sharing, "_open") as network:
+            with self.assertRaises(sharing.SharingError):
+                bound.load("/library")
+            network.assert_not_called()
 
     def test_sharing_does_not_disclose_passwords(self):
         self.e.dev_remote = None

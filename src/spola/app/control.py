@@ -15,6 +15,7 @@ from multiprocessing.connection import Client, Listener
 
 from spola.data import atomic
 from spola.i18n import _
+from .command_errors import CommandError, failure
 from .runner import release_pair_lock, take_pair_lock
 
 MAX_REQUEST = 2 ** 20
@@ -38,12 +39,12 @@ def request(paths, data):
         endpoint = json.loads((paths.config / "control.json").read_bytes())
         payload = json.dumps(data).encode()
         if len(payload) > MAX_REQUEST:
-            raise ValueError(_("The command is too large."))
+            raise CommandError(_("The command is too large."))
         with Client(endpoint["address"], authkey=bytes.fromhex(endpoint["key"])) as channel:
             channel.send_bytes(payload)
             return json.loads(channel.recv_bytes())
     except (OSError, EOFError, AuthenticationError, KeyError, json.JSONDecodeError) as error:
-        raise RuntimeError(unavailable()) from error
+        raise CommandError(unavailable()) from error
 
 
 class Server:
@@ -87,7 +88,7 @@ class Server:
                     reply = self.handle(json.loads(connection.recv_bytes(MAX_REQUEST)))
                     payload = json.dumps(reply).encode()
                 except Exception as error:
-                    payload = json.dumps({"error": str(error) or unavailable()}).encode()
+                    payload = json.dumps(failure(error)).encode()
                 connection.send_bytes(payload)
             except (OSError, EOFError):
                 pass

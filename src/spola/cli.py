@@ -14,6 +14,7 @@ import time
 
 from gi.repository import GLib
 
+from spola.app.command_errors import CommandError, failure
 from spola.app import commands, config, control, plan_text, preferences
 from . import APP_ID, KOOFR_APP_PASSWORDS_URL, __version__
 from spola.app.account import Credentials
@@ -84,13 +85,13 @@ def _app_running(paths: Paths) -> bool:
                               "NameHasOwner", GLib.Variant("(s)", (APP_ID,)), None,
                               Gio.DBusCallFlags.NONE, 2000, None)
         return bool(reply.unpack()[0])
-    except Exception as e:
+    except Exception:
         try:
             if time.time() - paths.status_file.stat().st_mtime < STATUS_FRESH_S:
                 return True
         except OSError:
             pass
-        print(_("Cannot tell whether Spola is running ({error}): make sure it is not.").format(error=e),
+        print(_("Cannot tell whether Spola is running. Make sure it is closed."),
               file=sys.stderr)
         return False
 
@@ -232,7 +233,7 @@ def _forget_windows() -> int:
 
 class CommandParser(argparse.ArgumentParser):
     def error(self, message):
-        raise ValueError(f"{self.prog}: {message}")
+        raise CommandError(_("Invalid command arguments. Run spola --help."))
 
 
 def parse(argv):
@@ -323,14 +324,14 @@ def parse(argv):
     args = parser.parse_args(argv)
     if args.command == "settings" and args.confirm is not None and (
             args.name != "backup_days" or args.pair or args.value is None):
-        raise ValueError(_("This confirmation is invalid or the plan changed. Request a new preview."))
+        raise CommandError(_("This confirmation is invalid or the plan changed. Request a new preview."))
     if args.dry_run and args.confirm is not None:
-        raise ValueError(_("A dry run cannot be confirmed."))
+        raise CommandError(_("A dry run cannot be confirmed."))
     if args.command == "resolve" and args.date is not None and args.all:
-        raise ValueError(_("Choose an existing, unambiguous conflict."))
+        raise CommandError(_("Choose an existing, unambiguous conflict."))
     if args.command == "exclusions":
         if (args.rule is None) != (args.action == "list"):
-            raise ValueError(_("Provide one filter rule per line."))
+            raise CommandError(_("Provide one filter rule per line."))
         if args.rule == "-":
             args.rule = sys.stdin.read()
             if args.action != "replace":
@@ -339,7 +340,7 @@ def parse(argv):
         args.password = sys.stdin.readline().rstrip("\r\n")
     if args.command == "login":
         if args.json and (not args.user or not args.password_stdin):
-            raise ValueError(_("Use --user and --password-stdin for non-interactive login."))
+            raise CommandError(_("Use --user and --password-stdin for non-interactive login."))
         if not args.json:
             print(_("Create an app password at {url}").format(url=KOOFR_APP_PASSWORDS_URL))
         args.user = args.user or input(_("Koofr e-mail: ")).strip()
@@ -449,5 +450,5 @@ def main(argv: list[str]) -> int:
             args.confirm = data["confirm"]
             data = run(paths, args)
         return render(data, args)
-    except (ValueError, RuntimeError, EOFError, OSError, GLib.Error) as error:
-        return render({"error": str(error) or _("Stopped.")}, SimpleNamespace(json="--json" in argv))
+    except Exception as error:
+        return render(failure(error), SimpleNamespace(json="--json" in argv))

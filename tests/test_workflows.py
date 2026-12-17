@@ -91,7 +91,14 @@ class WorkflowsTest(unittest.TestCase):
         release = jobs("release.yml")["release"]
         self.assertRegex(release, r"(?m)^    environment: release$")
         self.assertIn("    if: startsWith(github.ref, 'refs/tags/v')\n", release)
-        self.assertIn("    needs: [build, windows]\n", release)
+        gate = jobs("release.yml")["advisories"]
+        self.assertIn("    needs: [build, windows]\n", gate)
+        self.assertIn("uses: ./.github/workflows/rclone-advisories.yml", gate)
+        self.assertIn("  workflow_call:", text("rclone-advisories.yml"))
+        self.assertIn("    needs: [build, windows, advisories]\n", release)
+        self.assertLess(release.index("tools/spola_inventory.py verify"), release.index("tools/minisign_sign.sh"))
+        self.assertLess(release.index("ostree init --repo=imported"), release.index("flatpak build-import-bundle"))
+        self.assertIn("tools/spola_inventory.py record", text("windows.yml"))
         on = text("release.yml").split("\non:\n", 1)[1].split("\n\n", 1)[0]
         self.assertEqual(on, '  push:\n    tags: ["v*"]')
         # the builds it calls get no secret, and only it can write

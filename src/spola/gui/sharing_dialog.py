@@ -127,9 +127,8 @@ class SharingDialog(Adw.Dialog):
     def __init__(self, window, remote_path):
         super().__init__(title=_("Share"), content_width=480, content_height=640)
         self.window, self.engine, self.path = window, window.engine, remote_path
-        self.creds = self.engine.creds
-        self.client = (sharing.Client(self.creds.user, self.creds.password, self.engine.cfg.mount_id)
-                       if self.creds else None)
+        self.session = sharing.Session(self.engine)
+        self.client = self.session.client() if self.session.current() else None
         self.snapshot = None
         self._closed, self._busy = False, False
         self._focused = False
@@ -232,7 +231,7 @@ class SharingDialog(Adw.Dialog):
         self._closed = True
 
     def _current_account(self):
-        return self.creds is not None and self.engine.creds is self.creds
+        return self.session.current()
 
     def _set_busy(self, busy):
         self._busy = busy

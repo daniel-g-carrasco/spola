@@ -3,7 +3,9 @@
 room to resize, with the settings still available by scrolling."""
 
 import locale
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -24,6 +26,7 @@ if Gdk.Display.get_default() is None:
 
 from spola.gui import window  # noqa: E402
 from spola.app.config import Config  # noqa: E402
+from spola.app.storage import Paths  # noqa: E402
 
 
 class PreferencesDialogTest(unittest.TestCase):
@@ -36,6 +39,31 @@ class PreferencesDialogTest(unittest.TestCase):
             dialog.present(parent)
         self.addCleanup(dialog.force_close)
         return dialog, parent
+
+    def test_delete_rechecks_the_reviewed_copies_in_the_dialog(self):
+        dialog, parent = self.dialog(windows=False)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        engine = parent.engine
+        engine.paths = Paths(root / "config", root / "state", root / "data")
+        engine.save_config, engine.prune_now, parent.toast = mock.Mock(), mock.Mock(), mock.Mock()
+        previous = engine.cfg.backup_days
+        run = engine.paths.backup_dir("p1") / "20200101-000000"
+        run.mkdir(parents=True)
+        (run / "first").write_bytes(b"fixture")
+        row = Adw.SpinRow.new_with_range(1, 365, 1)
+        row.set_value(1)
+        with mock.patch.object(window, "run_in_thread", lambda work, done: done(work(), None)):
+            dialog._backup_days(1, row)
+            alert = parent.get_visible_dialog()
+            self.assertIsInstance(alert, Adw.AlertDialog)
+            (run / "first").rename(run / "second")
+            alert.emit("response", "delete")
+            alert.force_close()
+        parent.toast.assert_called_once()
+        engine.save_config.assert_not_called()
+        engine.prune_now.assert_not_called()
+        self.assertEqual(row.get_value(), previous)
+        self.assertEqual(engine.cfg.backup_days, previous)
 
     def test_windows_preferences_can_be_resized(self):
         dialog, parent = self.dialog(windows=True)

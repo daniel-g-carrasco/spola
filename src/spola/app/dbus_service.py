@@ -353,19 +353,18 @@ class SyncService:
         from . import sharing
         pair, rel = found
         remote = explorer.remote_path(pair, rel)
-        creds = self.engine.creds
-        mount_id = self.engine.cfg.mount_id
+        session = sharing.Session(self.engine)
 
         def work():
             try:
-                link = sharing.Client(creds.user, creds.password, mount_id).load(remote).link
+                link = session.client().load(remote).link
                 GLib.idle_add(done, link, "")
             except Exception:
                 # Never expose arbitrary HTTP exception text (which can contain credentials).
                 GLib.idle_add(done, None, _("Sharing could not be checked. Open Share… to try again."))
 
         def done(link, error):
-            if self.engine.creds is not creds or self.engine.cfg.mount_id != mount_id:
+            if not session.current():
                 invocation.return_dbus_error(f"{INTERFACE}.NotSynced", _("The Koofr account changed. Open Share… again."))
                 return False
             if link and link.url and link.active and not link.has_password and not link.password_required:

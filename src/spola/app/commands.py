@@ -17,6 +17,7 @@ from spola.data import atomic, listings
 from spola.i18n import _
 from . import account, config, conflicts, jobs, migrate, preferences, preflight, report, trash, versions
 from . import explorer, koofr_api, remote_folders, sharing
+from .command_errors import CommandError, failure
 from .engine import PREVIEW_TTL_S, Status
 from .rclone import Mode, Result, default_excluded
 from .runner import newest_log
@@ -28,9 +29,9 @@ def select(cfg, key):
         return exact
     matches = [p for p in cfg.pairs if p.name == key or (Path(key).is_absolute() and Path(p.local) == Path(key))]
     if len(matches) > 1:
-        raise ValueError(_("Several folders match. Use the pair id."))
+        raise CommandError(_("Several folders match. Use the pair id."))
     if not matches:
-        raise ValueError(_("No such pair: {key}").format(key=key))
+        raise CommandError(_("No such pair: {key}").format(key=key))
     return matches[0]
 
 
@@ -77,7 +78,7 @@ def receipt(paths, key, details, confirm):
             return None
     except (ValueError, TypeError, FileNotFoundError):
         pass
-    raise ValueError(_("This confirmation is invalid or the plan changed. Request a new preview."))
+    raise CommandError(_("This confirmation is invalid or the plan changed. Request a new preview."))
 
 
 def exclusions(engine, pair, args):
@@ -90,7 +91,7 @@ def exclusions(engine, pair, args):
             text = rule
         else:
             if not rule.strip() or len(rule.splitlines()) != 1 or "\n" in rule or "\r" in rule:
-                raise ValueError(_("Provide one filter rule per line."))
+                raise CommandError(_("Provide one filter rule per line."))
             if args.action == "add" and rule not in lines:
                 lines.append(rule)
             elif args.action == "remove" and rule in lines:
@@ -109,6 +110,7 @@ class Command:
         self.live = live
         self.result = Future()
         self.pair = None
+        self.sharing = None
 
     def finish(self, **data):
         if not self.result.done():
@@ -121,19 +123,21 @@ class Command:
             return
         try:
             if self.engine._closing:
-                raise ValueError(_("Stopped."))
+                raise CommandError(_("Stopped."))
             if self.pair and self.engine.cfg.pair(self.pair.id) is not self.pair:
-                raise ValueError(_("This folder is no longer synced."))
+                raise CommandError(_("This folder is no longer synced."))
+            if self.sharing:
+                self.sharing.require_current()
             callback(*args)
         except Exception as error:
-            self.finish(error=str(error) or _("Stopped."))
+            self.finish(**failure(error))
 
     def background(self, work, then):
         def run():
             try:
                 value = work()
             except Exception as error:
-                self.finish(error=str(error))
+                self.finish(**failure(error))
                 return
             GLib.idle_add(self.guard, then, value)
         threading.Thread(target=run, daemon=True, name="command-read").start()
@@ -147,7 +151,7 @@ class Command:
             pid = pair.id
             rt = e.runtime[pid]
         if c in ("trash", "restore-trash") and e.dev_remote and not e.trash_read.read_at:
-            raise ValueError(_("Account operations are disabled with a test remote."))
+            raise CommandError(_("Account operations are disabled with a test remote."))
         if c == "status":
             self.finish(live=self.live, account=cfg.user, paused_all=cfg.paused_all,
                         login_required=e.login_required, blocked=e.blocked_reason() if self.live else "",
@@ -189,18 +193,19 @@ class Command:
                 self.background(lambda: backend.list(path), lambda children: self.finish(folders=children))
         elif c in ("sharing", "copy-link"):
             if not e.creds or e.dev_remote:
-                raise ValueError(_("Sign in to Koofr first."))
-            client = sharing.Client(e.creds.user, e.creds.password, cfg.mount_id)
+                raise CommandError(_("Sign in to Koofr first."))
+            self.sharing = sharing.Session(e)
+            client = self.sharing.client()
             relative = config.normalize_remote(a.path).lstrip("/")
             refusal = explorer.link_refusal(pair, relative, (Path(pair.local) / relative).is_dir(),
                                             default_excluded, e.paths)
             if refusal:
-                raise ValueError(refusal)
+                raise CommandError(refusal)
             path = explorer.remote_path(pair, relative)
             if c == "copy-link":
                 self.background(lambda: client.load(path), self.copy_link)
             else:
-                self.background(lambda: share(client, path, a), lambda result: self.finish(**result))
+                self.background(lambda: share(self.sharing, client, path, a), lambda result: self.finish(**result))
         elif c == "add":
             self.add()
         elif c == "import-koofr-desktop":
@@ -209,7 +214,7 @@ class Command:
             self.finish(listings=e.kept_listings(pid))
         elif c == "recover":
             if not e.restore_listings(pid, a.name):
-                raise ValueError(_("Cannot resume from this saved state."))
+                raise CommandError(_("Cannot resume from this saved state."))
             self.finish(recovered=a.name)
         elif c == "mkdir":
             e.make_koofr_folder(pid, lambda err: self.finish(**({"error": err} if err else {"created": pair.remote})))
@@ -233,7 +238,7 @@ class Command:
         elif c == "check-updates":
             from spola import WINDOWS
             if not WINDOWS or not getattr(e, "app", None):
-                raise ValueError(_("This action is unavailable on this system."))
+                raise CommandError(_("This action is unavailable on this system."))
             e.app.check_updates(manual=True, reply=self.finish, install=a.install)
         elif c == "diagnostics":
             head, ids = report.summary(e), [p.id for p in cfg.pairs]
@@ -244,13 +249,13 @@ class Command:
         else:
             app = getattr(e, "app", None)
             if not app:
-                raise ValueError(_("Start Spola first with spola --background."))
+                raise CommandError(_("Start Spola first with spola --background."))
             app.command_action(a, pair)
             self.finish(accepted=True)
 
     def copy_link(self, state):
         if not state.link or not state.link.active:
-            raise ValueError(_("No active link. Create one with sharing create first."))
+            raise CommandError(_("No active link. Create one with sharing create first."))
         app = getattr(self.engine, "app", None)
         if app:
             app.copy_share_url(state.link.url)
@@ -265,33 +270,34 @@ class Command:
                 preferences.apply(e, a.name, value, pair)
             found = preferences.values(cfg, pair)
             if a.name and a.name not in found:
-                raise ValueError(_("Unknown setting: {name}").format(name=a.name))
+                raise CommandError(_("Unknown setting: {name}").format(name=a.name))
             self.finish(**({a.name: found[a.name]} if a.name else found))
 
         if pair or a.name != "backup_days" or a.value is None:
             return apply(a.value)
         days = preferences.GENERAL[a.name].parse(a.value)
-        if days >= cfg.backup_days:
+        previous = cfg.backup_days
+        if days >= previous and a.confirm is None:
             return apply(days)
-        scope = [p.id for p in cfg.pairs]
 
-        def counted(total):
-            if total[0] or a.confirm is not None:
-                details = dict(days=days, previous=cfg.backup_days, runs=total[0], bytes=total[1], pairs=scope)
-                code = receipt(e.paths, "backup", details, a.confirm)
+        def counted(plan):
+            if plan.runs or a.confirm is not None:
+                code = receipt(e.paths, "backup", asdict(plan), a.confirm)
                 if code:
+                    details = dict(days=days, previous=previous, runs=len(plan.runs), bytes=plan.size,
+                                   pairs=sorted({r.pair_id for r in plan.runs}),
+                                   groups=[dict(pair=r.pair_id, run=r.name, bytes=r.size) for r in plan.runs])
                     return self.finish(preview=details, confirm=code)
-            apply(days)
-            if total[0]:
-                e.prune_now()
-        self.background(lambda: preferences.expiry(e.paths, scope, days), counted)
+            preferences.shorten_retention(e, plan)
+            apply()
+        self.background(lambda: jobs.expiry(e.paths, previous, days), counted)
 
     def folders(self):
         e = self.engine
         if e.dev_remote:
             return remote_folders.LocalFolders(e.dev_remote)
         if not e.creds:
-            raise ValueError(_("Sign in to Koofr first."))
+            raise CommandError(_("Sign in to Koofr first."))
         return remote_folders.KoofrFolders(e.creds.user, e.creds.password, e.cfg.mount_id)
 
     def add(self):
@@ -301,14 +307,14 @@ class Command:
         def validate():
             problems = remote_folders.pair_problems(e.cfg, local, remote)
             if problems:
-                raise ValueError("\n".join(f"{p.message} {p.path}" for p in problems))
+                raise CommandError("\n".join(f"{p.message} {p.path}" for p in problems))
 
         def add(result):
             nonlocal remote
             remote, problems = result
             validate()
             if problems:
-                raise ValueError("\n".join(f"{p.message} {p.path}" for p in problems))
+                raise CommandError("\n".join(f"{p.message} {p.path}" for p in problems))
             pair = e.add_pair(local, remote, paused=a.paused)
             self.finish(id=pair.id, local=pair.local, remote=pair.remote)
         validate()
@@ -323,7 +329,7 @@ class Command:
     def import_pairs(self):
         e = self.engine
         if migrate.koofr_desktop_active():
-            raise ValueError(_("Koofr Desktop is running or set to start at login: stop it first."))
+            raise CommandError(_("Koofr Desktop is running or set to start at login: stop it first."))
         if not e.cfg.mount_id and e.creds and not e.dev_remote:
             creds = e.creds
             self.background(lambda: koofr_api.primary_mount_id(creds.user, creds.password), self.import_selected)
@@ -349,9 +355,9 @@ class Command:
     def account(self):
         e, a = self.engine, self.args
         if e.dev_remote:
-            raise ValueError(_("Account operations are disabled with a test remote."))
+            raise CommandError(_("Account operations are disabled with a test remote."))
         if a.command == "quota" and not e.creds:
-            raise ValueError(_("Sign in to Koofr first."))
+            raise CommandError(_("Sign in to Koofr first."))
         if a.command == "quota":
             self.background(lambda: account.check(e.rclone, e.paths, e.creds),
                             lambda quota: self.finish(**asdict(quota)))
@@ -376,9 +382,9 @@ class Command:
         a, e, pair = self.args, self.engine, self.pair
         pid = pair.id
         if not e.creds:
-            raise ValueError(_("Not signed in: run 'spola login'."))
+            raise CommandError(_("Not signed in: run 'spola login'."))
         if a.command == "align" and pair.initialized:
-            raise ValueError(_("This pair is already aligned."))
+            raise CommandError(_("This pair is already aligned."))
         if a.command == "verify":
             e.verify(pid, lambda result, err: self.guard(self.checked, result, err))
             return
@@ -391,9 +397,9 @@ class Command:
         elif a.command == "preview" and review_force:
             a.force = True
         if a.command == "sync" and a.confirm is not None and (not a.force or mode != Mode.SYNC):
-            raise ValueError(_("Use repair for alignment or sync --force for a safety review."))
+            raise CommandError(_("Use repair for alignment or sync --force for a safety review."))
         if a.force and mode != Mode.SYNC:
-            raise ValueError(_("Use repair for alignment or sync --force for a safety review."))
+            raise CommandError(_("Use repair for alignment or sync --force for a safety review."))
         self.preview = e.preview(pid, mode, a.force, lambda out, err: self.guard(self.review, out, err),
                                  refresh=a.confirm is not None)
 
@@ -451,7 +457,7 @@ class Command:
                      pair.max_delete_percent, jobs.read_filters(e.paths, pair), kept.counts, kept.changed_count,
                      data["plan"], data["links"], data["mode"], data["force"]]
             if a.confirm is not None and (e._queued(pair.id) or e.active is not None):
-                raise ValueError(_("Wait for the current sync to finish."))
+                raise CommandError(_("Wait for the current sync to finish."))
             code = receipt(e.paths, pair.id, scope, a.confirm)
             if code is None:
                 e.confirm(pair.id, kept.mode, kept.force, lambda out, err: self.guard(self.completed, out, err))
@@ -473,10 +479,10 @@ class Command:
             return self.finish(conflicts=[asdict(item) for item in found])
         chosen = [item for item in found if a.all or (item.original == a.path and (a.date is None or item.date == a.date))]
         if not chosen or not a.all and len(chosen) != 1:
-            raise ValueError(_("Choose an existing, unambiguous conflict."))
+            raise CommandError(_("Choose an existing, unambiguous conflict."))
         decisions = [conflicts.decide(item, a.choice) for item in chosen]
         if any(d.choice is None for d in decisions):
-            raise ValueError(_("Choose an existing, unambiguous conflict."))
+            raise CommandError(_("Choose an existing, unambiguous conflict."))
         count, errors = e.resolve_conflicts(pid, decisions)
         self.finish(resolved=count, errors=errors)
 
@@ -487,7 +493,7 @@ class Command:
             return self.finish(files=[dict(**asdict(item), suggested=new) for item, new in plan])
         moves = [(item.path, new) for item, new in plan if new and (a.all or item.path == a.path)]
         if not moves:
-            raise ValueError(_("No matching name to rename."))
+            raise CommandError(_("No matching name to rename."))
         count, errors = self.engine.rename_refused(pair.id, moves)
         self.finish(renamed=count, errors=errors)
 
@@ -501,9 +507,9 @@ class Command:
             version = index.by_id(a.open)
             app = getattr(self.engine, "app", None)
             if not app:
-                raise ValueError(_("Start Spola first with spola --background."))
+                raise CommandError(_("Start Spola first with spola --background."))
             if not version:
-                raise ValueError(_("This action is unavailable on this system."))
+                raise CommandError(_("This action is unavailable on this system."))
             app.show_kept_copy(version)
             return self.finish(accepted=True)
         items = index.deleted_under(a.path or "") if a.deleted else index.of(a.path) if a.path else found
@@ -526,12 +532,12 @@ class Command:
             return self.finish(entries=[asdict(item) for item in found])
         chosen = [item for item in found if item.deleted == a.deleted and item.path in a.paths]
         if len(chosen) != len(a.paths):
-            raise ValueError(_("The selected files are no longer in the trash."))
+            raise CommandError(_("The selected files are no longer in the trash."))
 
         def done(result, reuploads, error):
             self.finish(restored=asdict(result) if result else None, reuploads=reuploads, error=error)
         if not e.restore_from_trash(pair.id, chosen, lambda *_: None, done):
-            raise ValueError(_("This folder is being synced by another Spola process."))
+            raise CommandError(_("This folder is being synced by another Spola process."))
 
 
 def serve(engine, data):
@@ -540,7 +546,7 @@ def serve(engine, data):
     return command.result.result()
 
 
-def share(client, path, args):
+def share(session, client, path, args):
     """Use the sharing dialog's client. Never serialize passwords."""
     def link_data(link):
         return {key: value for key, value in asdict(link).items() if key != "password"}
@@ -551,6 +557,7 @@ def share(client, path, args):
                                   owner=m.owner, group=m.is_group) for m in access.members])
 
     state = client.load(path)
+    session.require_current()
     action = args.action
     if action == "list":
         return dict(links=[link_data(link) for link in state.links],
@@ -577,7 +584,7 @@ def share(client, path, args):
         perms = sharing.permissions_for_role(args.role, member.permissions if member else None)
         if args.role == "custom":
             if not isinstance(args.permissions, dict) or not all(type(v) is bool for v in args.permissions.values()):
-                raise ValueError(_("Choose a valid access role."))
+                raise CommandError(_("Choose a valid access role."))
             perms.update(args.permissions)
         if action == "invite" and state.can_invite and args.email:
             client.invite(path, args.email, perms)
@@ -585,4 +592,4 @@ def share(client, path, args):
         if action == "update" and member:
             client.update_member(access, member.id, perms)
             return dict(updated=member.id)
-    raise ValueError(_("This action is unavailable on this system."))
+    raise CommandError(_("This action is unavailable on this system."))

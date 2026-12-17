@@ -517,10 +517,9 @@ class Engine(TrashService, ConflictService, GObject.Object):
             config_mod.save(self.cfg, self.paths.config_file)
             self.save_error = ""
         except OSError as e:
-            self.save_error = str(e)
-            complain("saving the settings", e)
-            self.emit("attention", "", "settings",
-                      _("The settings could not be saved: {error}").format(error=e.strerror or str(e)))
+            self.save_error = _("The settings could not be saved.")
+            complain("saving the settings", OSError(e.errno, type(e).__name__))
+            self.emit("attention", "", "settings", self.save_error)
 
     # -- pairs -----------------------------------------------------------------
 
@@ -2147,7 +2146,9 @@ class Engine(TrashService, ConflictService, GObject.Object):
         return True
 
     def _on_conditions(self, *_args) -> None:
-        if self._closing:
+        # The command-line engine also receives Gio notifications. A network
+        # change during one command must never queue the rest of the profile.
+        if self._closing or not self.watch_folders:
             return
         if not self.blocked_reason():
             self.sync_all("conditions")

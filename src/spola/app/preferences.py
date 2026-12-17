@@ -3,7 +3,8 @@ from dataclasses import dataclass
 
 from spola import WINDOWS
 from spola.i18n import _
-from . import autostart, conflicts, file_managers, jobs
+from .command_errors import CommandError
+from . import autostart, conflicts, file_managers
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,7 @@ class Setting:
                 return value
         elif str(value).lower() in ("true", "false", "on", "off"):
             return str(value).lower() in ("true", "on")
-        raise ValueError(_("Invalid setting value. Allowed values or range: {values}").format(
+        raise CommandError(_("Invalid setting value. Allowed values or range: {values}").format(
             values=self.choices or self.limits or "true, false"))
 
 
@@ -70,21 +71,20 @@ def values(cfg, pair=None):
             for name, spec in (PAIR if pair else GENERAL).items()}
 
 
-def expiry(paths, pairs, days):
-    runs = size = 0
-    for pid in pairs:
-        n, b = jobs.backups_older_than(paths, pid, days)
-        runs += n
-        size += b
-    return runs, size
+def shorten_retention(engine, plan):
+    apply(engine, "backup_days", plan.days, reviewed=plan)
 
 
-def apply(engine, name, value, pair=None):
+def apply(engine, name, value, pair=None, *, reviewed=None):
     spec = (PAIR if pair else GENERAL).get(name)
     if not spec:
-        raise ValueError(_("Unknown setting: {name}").format(name=name))
+        raise CommandError(_("Unknown setting: {name}").format(name=name))
     value = spec.parse(value)
     effect = spec.effect
+    if name == "backup_days" and (reviewed is not None or value < engine.cfg.backup_days):
+        if (reviewed is None or reviewed.previous != engine.cfg.backup_days
+                or reviewed.days != value or value >= reviewed.previous):
+            raise CommandError(_("This confirmation is invalid or the plan changed. Request a new preview."))
     if effect == "pause":
         if pair:
             engine.set_paused(pair.id, value)
@@ -98,6 +98,12 @@ def apply(engine, name, value, pair=None):
         (file_managers.install if value else file_managers.uninstall)()
     setattr(pair or engine.cfg, name, value)
     engine.save_config()
+    if name == "backup_days" and reviewed is not None:
+        if engine.save_error:
+            engine.cfg.backup_days = reviewed.previous
+        elif reviewed.runs:
+            engine.prune_now(reviewed)
+        return
     app = getattr(engine, "app", None)
     if pair:
         engine.invalidate_preview(pair.id)
