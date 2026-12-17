@@ -16,6 +16,7 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 from spola import APP_ID, WINDOWS  # noqa: E402
 from spola.app import conflicts, koofr_api  # noqa: E402
 from spola.core import places  # noqa: E402
+from spola.app.pair_status import status_text  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.i18n import _, count, ngettext  # noqa: E402
 from spola.app.paths import nearest_folder  # noqa: E402
@@ -84,21 +85,6 @@ def status_css(status: Status) -> list[str]:
     if status in (Status.NEEDS_CONFIRMATION, Status.CONFLICTS, Status.SKIPPED, Status.NEEDS_SETUP):
         return ["warning"]
     return ["dim-label"]
-
-
-def status_text(status: Status) -> str:
-    return {
-        Status.OK: _("Up to date"),
-        Status.SYNCING: _("Syncing"),
-        Status.PENDING: _("Changes waiting to be synced"),
-        Status.PAUSED: _("Paused"),
-        Status.NEEDS_SETUP: _("First alignment to confirm"),
-        Status.ERROR: _("Error"),
-        Status.NEEDS_REPAIR: _("Needs repair"),
-        Status.NEEDS_CONFIRMATION: _("Waiting for your confirmation"),
-        Status.CONFLICTS: _("Conflicts to check"),
-        Status.SKIPPED: _("Some files cannot be synced"),
-    }[status]
 
 
 def visible_preview(rt):

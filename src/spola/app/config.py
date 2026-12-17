@@ -49,6 +49,7 @@ class Pair:
     # inode changes and the pair stops instead of seeing everything deleted.
     root_dev: int | None = None
     root_ino: int | None = None
+    needs_realign: bool = False  # persist a filter change across processes
     max_delete_percent: int = DEFAULT_MAX_DELETE_PERCENT
     # what to do with a file changed on both sides: "" follows the general
     # setting, else "ask", "newer", "both", "local", "koofr" (conflicts.py)

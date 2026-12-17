@@ -342,6 +342,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
         self._activity_since = int(time.time() * 1000)
         self._activity_seen: set[str] = set()
         self._activity_busy = False
+        self.save_error = ""
         self.runtime: dict[str, PairRuntime] = {}
         for pair in cfg.pairs:
             self._runtime(pair)
@@ -514,7 +515,9 @@ class Engine(TrashService, ConflictService, GObject.Object):
         swallowed: the pairs and settings would be lost at the next start."""
         try:
             config_mod.save(self.cfg, self.paths.config_file)
+            self.save_error = ""
         except OSError as e:
+            self.save_error = str(e)
             complain("saving the settings", e)
             self.emit("attention", "", "settings",
                       _("The settings could not be saved: {error}").format(error=e.strerror or str(e)))
@@ -527,6 +530,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
         rt = self.runtime.get(pair.id)
         if rt is None:
             rt = self.runtime[pair.id] = PairRuntime()
+            if pair.needs_realign:
+                rt.status, rt.message = Status.NEEDS_REPAIR, _("The exclusions changed")
             rt.states.excluded = jobs.excluded_for(self.paths, pair)
         return rt
 
@@ -646,6 +651,21 @@ class Engine(TrashService, ConflictService, GObject.Object):
             if not rt.run:
                 self._set_status(pair, rt, self._idle_status(pair, rt))
         self.emit("status-changed")
+
+    def sign_out(self):
+        self.set_paused_all(True)
+        self.set_credentials(None)
+        self.set_paused_all(False)
+
+    def signed_in(self, creds, mount_id):
+        if self.cfg.user != creds.user or mount_id:
+            self.cfg.mount_id = mount_id
+        self.cfg.user = creds.user
+        self.save_config()
+        if self.watch_folders:
+            self.set_credentials(creds)
+        else:
+            self.creds = creds
 
     def set_credentials(self, creds: Credentials | None, *, rejected: bool = False) -> None:
         self.login_serial += 1
@@ -768,6 +788,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
     def _idle_status(self, pair: Pair, rt: PairRuntime) -> Status:
         if rt.restoring:
             return Status.SYNCING           # its message says how the restore is going
+        if pair.needs_realign and rt.run is None:
+            return Status.NEEDS_REPAIR
         if rt.status in (Status.NEEDS_REPAIR, Status.NEEDS_CONFIRMATION) and rt.run is None:
             return rt.status
         if pair.paused or self.cfg.paused_all:
@@ -876,7 +898,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
         if pair.paused:
             return _("“{name}” is paused: turn on Keep in Sync first.").format(name=pair.name) if asked else ""
         rt = self.runtime[pair_id]
-        if rt.status is Status.NEEDS_REPAIR:        # waiting for the user
+        if pair.needs_realign or rt.status is Status.NEEDS_REPAIR:        # waiting for the user
             return _("“{name}” needs a repair first: see Review.").format(name=pair.name) if asked else ""
         if rt.status is Status.NEEDS_CONFIRMATION:
             return _("“{name}” waits for your confirmation first: see Review.").format(name=pair.name) if asked else ""
@@ -934,9 +956,10 @@ class Engine(TrashService, ConflictService, GObject.Object):
     def kept_listings(self, pair_id: str) -> list[tuple[str, float]]:
         """The copies of the last synced state a repair could go back to
         (jobs.kept_listings), those not tried yet since the start."""
-        rt = self.runtime.get(pair_id)
-        tried = rt.tried_listings if rt else set()
-        return [item for item in jobs.kept_listings(self.paths, pair_id) if item[0] not in tried]
+        pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
+        if not pair or not rt or pair.needs_realign or rt.unreadable_dirs:
+            return []
+        return [item for item in jobs.kept_listings(self.paths, pair_id) if item[0] not in rt.tried_listings]
 
     def restore_listings(self, pair_id: str, name: str) -> bool:
         """A repair the other way: the last synced state put back from its
@@ -945,6 +968,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
         not be put back."""
         pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
         if pair is None or rt is None or rt.run is not None or rt.task is not None:
+            return False
+        if name not in dict(self.kept_listings(pair_id)):
             return False
         try:
             jobs.restore_listings(self.paths, pair_id, name)
@@ -1012,7 +1037,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
         pair, rt = self.cfg.pair(pair_id), self.runtime.get(pair_id)
         if pair is None or rt is None:
             return None
-        if not pair.initialized or rt.status is Status.NEEDS_REPAIR:
+        if not pair.initialized or pair.needs_realign or rt.status is Status.NEEDS_REPAIR:
             return Mode.RESYNC, False
         if rt.status is Status.NEEDS_CONFIRMATION:
             return Mode.SYNC, True
@@ -1078,7 +1103,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
     def _want_preview_ahead(self, pair: Pair, rt: PairRuntime) -> None:
         """A pair waiting for the user: its preview, prepared once things are
         quiet, opens at once when the user looks."""
-        if self._closing or self.login_required or self.review_args(pair.id) is None:
+        if not self.watch_folders or self._closing or self.login_required or self.review_args(pair.id) is None:
             return
         if rt.ahead_source:
             GLib.source_remove(rt.ahead_source)
@@ -1183,6 +1208,8 @@ class Engine(TrashService, ConflictService, GObject.Object):
         self.invalidate_preview(pair_id)
         self._follow_filters(pair, rt)
         if pair.initialized:
+            pair.needs_realign = True
+            self.save_config()
             self.queue = [t for t in self.queue if t.pair_id != pair_id or t.dry_run]
             if rt.run is None or (rt.task and rt.task.dry_run):
                 self._set_status(pair, rt, Status.NEEDS_REPAIR, _("The exclusions changed"))
@@ -1770,6 +1797,9 @@ class Engine(TrashService, ConflictService, GObject.Object):
                 self._settle_then_sync(pair, rt)
             if task.mode is Mode.RESYNC or (rt.ran_resync and task.reason != "seal"):
                 # (a seal that became a resync itself, both sides still empty, is not sealed again)
+                if pair.needs_realign and not rt.filters_changed:
+                    pair.needs_realign = False
+                    self.save_config()
                 if not pair.initialized:
                     pair.initialized = True
                     self.save_config()

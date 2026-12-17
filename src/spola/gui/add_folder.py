@@ -250,12 +250,7 @@ class AddFolderDialog(Adw.Dialog):
         local, remote, exists = self.local, self.remote, self.remote_exists
         if not local or not remote:
             return
-        problems = (preflight.check_local_root(local)
-                    + preflight.check_overlap(local, remote, self.engine.cfg)
-                    + preflight.check_koofr_desktop(local, preflight.koofr_desktop_config()))
-        _kind, reason = blocked(remote, self.engine.cfg.pairs)
-        if reason:
-            problems.append(preflight.Problem("remote", reason, remote))
+        problems = remote_folders.pair_problems(self.engine.cfg, local, remote)
         if problems:
             self._show_problems(problems)
             return

@@ -236,7 +236,7 @@ class MainWindowTest(WindowCase):
         self.assertEqual(len(self.window.rows), 2)
 
     def test_expired_password_reopens_login_for_the_same_account_without_erasing_it(self):
-        with mock.patch.object(window_mod.secrets, "clear") as clear:
+        with mock.patch.object(window_mod.account, "forget_password") as clear:
             self.engine.set_credentials(None, rejected=True)
             clear.assert_not_called()
         self.assertEqual(self.window.stack.get_visible_child_name(), "login")
@@ -258,7 +258,7 @@ class MainWindowTest(WindowCase):
 
     def test_sign_out_asks_then_forgets_the_password_and_keeps_the_files(self):
         cleared = []
-        self.enterContext(mock.patch.object(window_mod.secrets, "clear", cleared.append))
+        self.enterContext(mock.patch.object(window_mod.account, "forget_password", cleared.append))
         self.window.sign_out(self.window)
         alert = self.open_dialog()
         self.assertIsInstance(alert, Adw.AlertDialog)

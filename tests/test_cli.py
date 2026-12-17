@@ -249,7 +249,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0, out + err)
         self.assertEqual((self.remote / "big.bin").stat().st_size, 300_000)
 
-    def test_nothing_that_changes_state_while_spola_runs(self):
+    def test_read_only_with_legacy_spola_without_a_channel(self):
         key = self.aligned()
         before = self.paths.config_file.read_bytes()
         (self.local / "f01.txt").write_text("changed here")

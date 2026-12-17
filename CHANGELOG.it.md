@@ -7,6 +7,15 @@ per le versioni precedenti fa fede CHANGELOG.md, in inglese).
 
 ## [Unreleased]
 
+## [0.3.56] - 2026-12-17
+
+### Aggiunte
+- Puoi usare il terminale mentre Spola resta aperta. Controlla lo stato in tempo reale, modifica esclusioni e preferenze, risolvi i conflitti e gestisci copie conservate, link condivisi e accessi alle cartelle. Per gli script usa `--json`. Su Windows trovi `Spola-cli.exe` accanto a `Spola.exe`.
+- Usa `preview` per esaminare un allineamento o una sincronizzazione fermata dai controlli di sicurezza. Passa il codice monouso con `--confirm`. Spola ricontrolla il piano e si ferma se è cambiato.
+
+### Correzioni
+- Dopo una modifica alle esclusioni, Spola ricorda anche al riavvio che la cartella richiede un nuovo allineamento. In questo caso evita di proporre la ripresa da un vecchio elenco di file.
+
 ## [0.3.55] - 2026-12-16
 
 ### Correzioni

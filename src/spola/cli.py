@@ -1,46 +1,71 @@
-"""Command line: the app's own engine (app/engine.py) without its window, so
-the same rules and protections as there: the same preparation of a run
-(the public links it would remove, the folders moved and the renames by
-case alone done on Koofr first, the space on this computer), the same
-safety checks, and a confirmation bound to the preview it was given for.
-Commands that change the configuration or a pair's state refuse to run
-while the app is running (it owns them then).
-
-    spola login
-    spola add ~/scratch/spola-test /spola-test
-    spola status
-    spola preview spola-test
-    spola align spola-test          # first alignment: preview, then asks
-    spola sync spola-test [--dry-run] [--force]
-"""
+"""Terminal front end. The profile owner executes every command on its engine."""
 
 from __future__ import annotations
 
 import argparse
 import getpass
+import json
+from types import SimpleNamespace
 import os
 import signal
 import sys
 import threading
 import time
-from pathlib import Path
 
 from gi.repository import GLib
 
-from spola.app import config, koofr_api, plan_text, preflight
-from spola.data import listings
+from spola.app import commands, config, control, plan_text, preferences
 from . import APP_ID, KOOFR_APP_PASSWORDS_URL, __version__
-from spola.app.account import AccountError, Credentials, check
+from spola.app.account import Credentials
 from .i18n import _, ngettext
 from spola.app import services
-from spola.app.engine import Engine, Preview, Status
+from spola.app.engine import Engine, Preview
+from spola.app.pair_status import Status, status_text
 from spola.app.storage import Paths
 from spola.core.progress import progress_text
-from spola.app.rclone import Mode, Outcome, Result, default_excluded, find_rclone
-from spola.app.runner import PairBusy, release_pair_lock, take_pair_lock
+from spola.app.rclone import Outcome, Plan
+from spola.app.runner import PairBusy
 
-COMMANDS = ("login", "logout", "status", "add", "remove", "preview", "align", "repair", "sync", "verify",
-            "import-koofr-desktop", "forget-windows")
+ACTIONS = {
+    "status": _("Show live status and pending actions"),
+    "activity": _("Recently Synced Files"),
+    "pause-all": _("Pause All"),
+    "resume-all": _("Resume"),
+    "sync-all": _("Sync All Now"),
+    "settings": _("Read or change preferences"),
+    "login": _("sign in with your Koofr e-mail and an app password"),
+    "logout": _("remove the app password from the keyring"),
+    "folders": _("Browse or create folders on Koofr"),
+    "koofr-desktop": _("Check Koofr Desktop startup"),
+    "quota": _("Available space on Koofr"),
+    "add": _("add a folder pair"),
+    "import-koofr-desktop": _("take over the folder pairs of Koofr Desktop (stopped first)"),
+    "diagnostics": _("Diagnostic report"),
+    "show": _("Open Spola"),
+    "quit": _("Quit"),
+    "check-updates": _("Check for Updates…"),
+    "forget-windows": _("Remove Spola from File Explorer"),
+}
+PAIR_ACTIONS = {
+    "pause": _("Pause"), "resume": _("Resume"), "stop": _("Stop"),
+    "sync": _("sync a pair now"), "preview": _("show what the next sync would do"),
+    "align": _("first alignment of a new pair (preview, then asks)"),
+    "repair": _("new alignment after a critical error (preview, then asks)"),
+    "verify": _("compare both sides by size and checksum, changing nothing"),
+    "cancel-preview": _("Cancel the preview"), "exclusions": _("Exclusions"),
+    "conflicts": _("Conflicts"), "resolve": _("Resolve conflicts"),
+    "unsynced": _("Files Not Synced"), "rename": _("Rename refused files"),
+    "versions": _("Kept Copies"), "restore": _("Restore a kept copy"),
+    "trash": _("Restore from Koofr's Trash"), "restore-trash": _("Restore selected files"),
+    "cancel-restore": _("Cancel the restore"),
+    "listings": _("List saved sync states"), "recover": _("Resume the Sync"),
+    "mkdir": _("Create the missing folder on Koofr"),
+    "open": _("Open Folder"), "log": _("Last Sync Log"),
+    "sharing": _("Manage links and members"),
+    "share": _("Share…"), "copy-link": _("Copy Koofr Share Link"),
+    "remove": _("forget a folder pair (no file is deleted)"),
+}
+COMMANDS = tuple(ACTIONS) + tuple(PAIR_ACTIONS) + ("--json",)
 STATUS_FRESH_S = 3 * 60     # the running app writes its status file every minute
 TICK_MS = 100               # how often the main loop wakes up to look at Ctrl+C
 # what the engine says to the user (its "attention" signal) that the command
@@ -83,13 +108,6 @@ def _credentials(cfg: config.Config, rclone: str, dev_remote: str | None) -> Cre
     return Credentials.from_password(cfg.user, password, rclone) if password else None
 
 
-def _find_pair(cfg: config.Config, key: str) -> config.Pair | None:
-    for pair in cfg.pairs:
-        if key in (pair.id, pair.name) or Path(key).expanduser().resolve() == Path(pair.local):
-            return pair
-    return None
-
-
 def _print_plan(outcome: Outcome, message: str = "") -> None:
     """What the run does, or did, as the window's preview lists it; then,
     for a run that did not end well, why (`message`: the engine's words for
@@ -101,22 +119,10 @@ def _print_plan(outcome: Outcome, message: str = "") -> None:
         paths = [f"{old} \u2192 {new}" for old, new in section.items] if section.moves else section.items
         if paths:
             print(f"\n{section.title}: " + ngettext("{n} file", "{n} files", len(paths)).format(n=len(paths)))
-            for p in paths[:50]:
+            for p in paths:
                 print(f"  {p}")
-            if len(paths) > 50:
-                print("  " + _("…and {n} more").format(n=len(paths) - 50))
     if not outcome.complete:
         print("\n" + (message or outcome.message or next(iter(plan.errors), "") or _("The preview failed")))
-
-
-def _save(cfg, paths) -> None:
-    try:
-        config.save(cfg, paths.config_file)
-    except OSError as e:
-        _fail(_("The settings could not be saved: {error}").format(error=e.strerror or str(e)))
-        raise SystemExit(1) from None
-
-
 
 
 class Driver:
@@ -131,22 +137,16 @@ class Driver:
         self.engine = Engine(paths, cfg)
         self.engine.watch_folders = False
         self.said: list[tuple[str, str]] = []        # (kind, message) of the engine's "attention"
-        self.asked: Outcome | None = None            # the end of the last run asked for here ("manual")
         self.progress = False
         self._shown = 0                 # the width of the progress line written, 0 when none
         self._before = set(threading.enumerate())
         self.engine.connect("attention", lambda _e, _pid, kind, message: self.said.append((kind, message)))
-        self.engine.connect("run-finished", self._run_finished)
         self.engine.connect("pair-changed", self._pair_changed)
 
     def sign_in(self, creds: Credentials) -> None:
         # not Engine.set_credentials: that starts a run of every folder, as
         # when the app signs in
         self.engine.creds = creds
-
-    def _run_finished(self, engine: Engine, pair_id: str, reason: str) -> None:
-        if reason == "manual":
-            self.asked = engine.runtime[pair_id].last_outcome
 
     def _pair_changed(self, engine: Engine, pair_id: str) -> None:
         rt = engine.runtime.get(pair_id)
@@ -185,47 +185,6 @@ class Driver:
                 self._shown = 0
         return not seen
 
-    def preview(self, pair: config.Pair, mode: Mode, force: bool) -> tuple[Preview | None, Outcome | None, str]:
-        """The engine's preview: (what it kept of it, its outcome, or why there is none)."""
-        got = []
-        kept = self.engine.preview(pair.id, mode, force, lambda outcome, error: got.append((outcome, error)))
-        if not self.turn(lambda: got):
-            return kept, None, _("Stopped.")
-        return (kept, *got[0])
-
-    def confirm(self, pair: config.Pair, mode: Mode, force: bool) -> tuple[Outcome | None, str]:
-        """The run the preview just shown was confirmed for, and what follows
-        it (the run that seals an alignment, the comparison after it)."""
-        got = []
-        self.progress = True
-        self.engine.confirm(pair.id, mode, force, lambda outcome, error: got.append((outcome, error)))
-        if not (self.turn(lambda: got) and self.turn(self.quiet)):
-            return None, _("Stopped.")
-        return got[0]
-
-    def sync(self, pair: config.Pair) -> str:
-        """Sync Now: "" once its run is over (or could not start: the pair's
-        status says why), else why no run follows."""
-        self.progress = True
-        why = self.engine.request_sync(pair.id, "manual")
-        if why:
-            return why
-        return "" if self.turn(self.quiet) else _("Stopped.")
-
-    def verify(self, pair: config.Pair) -> tuple[Outcome | None, str]:
-        got = []
-        self.engine.verify(pair.id, lambda outcome, error: got.append((outcome, error)))
-        if not self.turn(lambda: got):
-            return None, _("Stopped.")
-        return got[0]
-
-    def tell(self) -> None:
-        """What the engine said along the way, as the app's notifications would."""
-        for kind, message in self.said:
-            if kind in SAID:
-                print(message)
-        self.said = []
-
 
 def _print_links(preview: Preview | None) -> None:
     """The public links the previewed run would remove on Koofr, as the
@@ -239,14 +198,6 @@ def _print_links(preview: Preview | None) -> None:
         successor = plan_text.link_successor(risk)
         if successor:
             print("    " + successor)
-
-
-def _next_step(pair: config.Pair, status: Status) -> None:
-    if status is Status.NEEDS_CONFIRMATION:
-        print(_("Look at the preview (spola preview {id} --force) and confirm with: spola sync {id} --force")
-              .format(id=pair.id))
-    elif status is Status.NEEDS_REPAIR:
-        print(_("Repair with: spola repair {id}").format(id=pair.id))
 
 
 def _ask(question: str) -> bool:
@@ -279,236 +230,224 @@ def _forget_windows() -> int:
     return _fail("\n".join(failed)) if failed else 0
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="spola", description=_("Keep folders in sync with Koofr."))
+class CommandParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError(f"{self.prog}: {message}")
+
+
+def parse(argv):
+    parser = (CommandParser if "--json" in argv else argparse.ArgumentParser)(
+        prog="spola", description=_("Keep folders in sync with Koofr."),
+        epilog=_("With no command, open the window. Use --background to start in the tray."))
     parser.add_argument("--version", action="version", version=f"Spola {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("login", help=_("sign in with your Koofr e-mail and an app password"))
-    sub.add_parser("logout", help=_("remove the app password from the keyring"))
-    sub.add_parser("status", help=_("show the folder pairs"))
-    p = sub.add_parser("add", help=_("add a folder pair"))
-    p.add_argument("local")
-    p.add_argument("remote")
-    p = sub.add_parser("remove", help=_("forget a folder pair (no file is deleted)"))
-    p.add_argument("pair")
-    p = sub.add_parser("import-koofr-desktop", help=_("take over the folder pairs of Koofr Desktop (stopped first)"))
-    p.add_argument("--config", default=None, help=_("Koofr Desktop's config.json (default: ~/.koofr/config.json; on Windows, koofr\\config.json in %%APPDATA%%)"))
-    sub.add_parser("forget-windows", help=_("Windows: take Spola's status and entries out of File Explorer "
-                                            "(the uninstaller does it)"))
-    for name, text in (("preview", _("show what the next sync would do")),
-                       ("align", _("first alignment of a new pair (preview, then asks)")),
-                       ("repair", _("new alignment after a critical error (preview, then asks)")),
-                       ("sync", _("sync a pair now")),
-                       ("verify", _("compare both sides by size and checksum, changing nothing"))):
-        p = sub.add_parser(name, help=text)
-        p.add_argument("pair")
-        if name in ("sync", "preview"):
-            p.add_argument("--force", action="store_true",
-                           help=_("go past the safety checks (only after looking at the preview)"))
-        if name == "sync":
+    parser.add_argument("--json", action="store_true", help=_("Print one JSON response without prompting"))
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    parser.set_defaults(force=False, dry_run=False, realign=False, confirm=None)
+    for name, description in {**ACTIONS, **PAIR_ACTIONS}.items():
+        p = sub.add_parser(name, help=description, description=description)
+        p.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
+                       help=_("Print one JSON response without prompting"))
+        if name in PAIR_ACTIONS:
+            p.add_argument("pair", help=_("Pair id, name or local folder"))
+        if name in ("sync", "align", "repair", "settings"):
+            p.add_argument("--confirm", metavar="CODE", help=_("Use the code from a fresh preview"))
+        if name in ("preview", "sync"):
+            p.add_argument("--force", action="store_true", help=_("Review a sync stopped by safety checks"))
+        if name == "preview":
+            p.add_argument("--realign", action="store_true", help=_("Preview a new alignment"))
+        elif name == "sync":
             p.add_argument("--dry-run", action="store_true")
+        elif name == "status":
+            p.add_argument("pair", nargs="?")
+        elif name == "settings":
+            p.add_argument("--pair")
+            p.add_argument("name", nargs="?", help=", ".join(dict.fromkeys([*preferences.GENERAL, *preferences.PAIR])))
+            p.add_argument("value", nargs="?")
+        elif name == "exclusions":
+            p.add_argument("action", choices=("list", "add", "remove", "replace"), nargs="?", default="list")
+            p.add_argument("rule", nargs="?", help=_("Filter rule or complete text. Use - to read from stdin."))
+        elif name == "folders":
+            p.add_argument("remote", nargs="?", default="/")
+            p.add_argument("--create", action="store_true")
+        elif name == "koofr-desktop":
+            p.add_argument("--disable-login", action="store_true")
+        elif name == "sharing":
+            p.add_argument("action", choices=["list", "create", "edit", "revoke", "invite", "update", "remove"])
+            p.add_argument("--path", default="")
+            p.add_argument("--member")
+            p.add_argument("--email")
+            p.add_argument("--role", choices=["viewer", "editor", "custom"])
+            p.add_argument("--permissions", type=json.loads)
+            p.add_argument("--password-mode", choices=["keep", "set", "remove", "reset"], default="keep")
+            p.add_argument("--expires", type=int)
+            p.add_argument("--download", choices=["on", "off"])
+        elif name == "add":
+            p.add_argument("--create", action="store_true")
+            p.add_argument("local")
+            p.add_argument("remote")
+            p.add_argument("--paused", action="store_true")
+        elif name == "import-koofr-desktop":
+            p.add_argument("--config")
+            p.add_argument("--only", action="append")
+        elif name in ("resolve", "rename"):
+            group = p.add_mutually_exclusive_group(required=True)
+            group.add_argument("--path")
+            group.add_argument("--all", action="store_true")
+            if name == "resolve":
+                p.add_argument("choice", choices=preferences.PAIR["conflict_rule"].choices[2:])
+                p.add_argument("--date")
+        elif name in ("open", "share", "copy-link", "versions"):
+            p.add_argument("path", nargs="?", default="")
+            if name == "versions":
+                p.add_argument("--deleted", action="store_true")
+                p.add_argument("--open", metavar="ID")
+            if name == "open":
+                p.add_argument("--koofr", action="store_true")
+        elif name == "restore":
+            p.add_argument("version")
+            p.add_argument("--mode", choices=["copy", "replace"], default="copy")
+        elif name == "restore-trash":
+            p.add_argument("deleted", type=int)
+            p.add_argument("paths", nargs="+")
+        elif name == "recover":
+            p.add_argument("name")
+        elif name == "show":
+            p.add_argument("page", choices=["window", "preferences", "about", "add", "import", "review"],
+                           nargs="?", default="window")
+            p.add_argument("--pair")
+        elif name == "check-updates":
+            p.add_argument("--install", metavar="VERSION")
+        elif name == "login":
+            p.add_argument("--user")
+            p.add_argument("--password-stdin", action="store_true")
     args = parser.parse_args(argv)
-    if args.command == "forget-windows":
-        return _forget_windows()
-
-    paths = services.app_paths()
-    cfg = config.load(paths.config_file)
-    for notice in cfg.notices:
-        print(_("Settings: {what}").format(what=f"{notice.kind} {notice.detail} {notice.reason}".rstrip()),
-              file=sys.stderr)
-    rclone = find_rclone()
-    if rclone is None:
-        return _fail(_("rclone was not found."))
-    # a run from here next to the window's own would share the pair's state
-    # (listings read, the exclude file written) with only rclone's lock
-    # between them: the window does it, or Spola quits first
-    touches_pair = args.command in ("login", "logout", "add", "remove", "align", "repair", "import-koofr-desktop",
-                                    "sync", "preview", "verify")
-    if touches_pair and _app_running(paths):
-        return _fail(_("Spola is running: use its window, or quit it first."))
-
+    if args.command == "settings" and args.confirm is not None and (
+            args.name != "backup_days" or args.pair or args.value is None):
+        raise ValueError(_("This confirmation is invalid or the plan changed. Request a new preview."))
+    if args.dry_run and args.confirm is not None:
+        raise ValueError(_("A dry run cannot be confirmed."))
+    if args.command == "resolve" and args.date is not None and args.all:
+        raise ValueError(_("Choose an existing, unambiguous conflict."))
+    if args.command == "exclusions":
+        if (args.rule is None) != (args.action == "list"):
+            raise ValueError(_("Provide one filter rule per line."))
+        if args.rule == "-":
+            args.rule = sys.stdin.read()
+            if args.action != "replace":
+                args.rule = args.rule.rstrip("\r\n")
+    if args.command == "sharing" and args.password_mode == "set":
+        args.password = sys.stdin.readline().rstrip("\r\n")
     if args.command == "login":
-        from spola.app import secrets
-        print(_("Create an app password at {url}").format(url=KOOFR_APP_PASSWORDS_URL))
-        user = input(_("Koofr e-mail: ")).strip()
-        password = getpass.getpass(_("App password: "))
-        try:
-            creds = Credentials.from_password(user, password, rclone)
-            quota = check(rclone, paths, creds)
-        except AccountError as e:
-            return _fail(str(e))
-        secrets.store(user, password)
-        cfg.user = user
-        try:
-            cfg.mount_id = koofr_api.primary_mount_id(user, password)
-        except koofr_api.ApiError:
-            pass
-        _save(cfg, paths)
-        print(_("Signed in. Free space: {free} GB").format(free=(quota.free or 0) // 1024**3))
-        return 0
+        if args.json and (not args.user or not args.password_stdin):
+            raise ValueError(_("Use --user and --password-stdin for non-interactive login."))
+        if not args.json:
+            print(_("Create an app password at {url}").format(url=KOOFR_APP_PASSWORDS_URL))
+        args.user = args.user or input(_("Koofr e-mail: ")).strip()
+        args.password = sys.stdin.readline().rstrip("\r\n") if args.password_stdin else getpass.getpass(_("App password: "))
+    for field in ("local", "config", "pair"):
+        value = getattr(args, field, None)
+        if value and (field != "pair" or any(sep in value for sep in ("/", os.sep)) or value in (".", "..", "~")):
+            setattr(args, field, os.path.abspath(os.path.expanduser(value)))
+    return args
 
-    if args.command == "logout":
-        from spola.app import secrets
-        if cfg.user:
-            secrets.clear(cfg.user)
-        print(_("Signed out."))
-        return 0
 
-    if args.command == "import-koofr-desktop":
-        from spola.app import migrate, secrets
-        password = secrets.lookup(cfg.user) if cfg.user and not cfg.mount_id else None
-        if password:
-            # the account's own storage, to leave out the shared folders
-            try:
-                cfg.mount_id = koofr_api.primary_mount_id(cfg.user, password)
-            except koofr_api.ApiError:
-                pass
-        try:
-            report = migrate.import_koofr_desktop(cfg, Path(args.config) if args.config else None)
-        except migrate.KoofrDesktopActive as e:
-            return _fail(str(e))
-        _save(cfg, paths)
-        for item in report.added:
-            state = _("paused") if item.pair.paused else _("to align")
-            print(f"+ [{item.pair.id}] {item.pair.local}  \u21c4  Koofr {item.pair.remote}  ({state})")
-            for w in item.warnings[:5]:
-                print(f"    {w.message} {w.path}")
-            if len(item.warnings) > 5:
-                print("    " + _("\u2026and {n} more").format(n=len(item.warnings) - 5))
-        for local, why in report.skipped:
-            print(f"- {local}: {why}")
-        print(_("Added {n} pairs. Next: spola align <pair> for each, preview first.").format(n=len(report.added)))
-        return 0
+def run(paths, args):
+    try:
+        with control.owner(paths):
+            if _app_running(paths) and args.command != "status":
+                return {"error": _("Spola is running without a command channel. Restart the updated version.")}
+            cfg = config.load(paths.config_file)
+            for notice in cfg.notices:
+                print(_("Settings: {what}").format(what=f"{notice.kind} {notice.detail} {notice.reason}".rstrip()),
+                      file=sys.stderr)
+            driver = Driver(paths, cfg)
+            e = driver.engine
+            if args.command in ("preview", "align", "repair", "sync", "verify", "recover", "sync-all",
+                                "mkdir", "trash", "restore-trash", "quota", "folders", "sharing", "copy-link") or (
+                    args.command == "add" and args.create):
+                if not e.rclone:
+                    return {"error": _("rclone was not found.")}
+                creds = _credentials(cfg, e.rclone, e.dev_remote)
+                if not creds:
+                    return {"error": _("Not signed in: run 'spola login'.")}
+                driver.sign_in(creds)
+            elif args.command == "import-koofr-desktop" and cfg.user and not cfg.mount_id and e.rclone:
+                driver.sign_in(_credentials(cfg, e.rclone, e.dev_remote))
+            command = commands.Command(e, vars(args), live=False)
+            driver.progress = not args.json
+            command.guard(command.start)
+            if not driver.turn(command.result.done) or not driver.turn(driver.quiet):
+                return {"error": _("Stopped.")}
+            result = command.result.result()
+            result["notices"] = [message for kind, message in driver.said if kind in SAID]
+            return result
+    except PairBusy:
+        return control.request(paths, vars(args))
 
-    if args.command == "status":
-        print(_("Account: {user}").format(user=cfg.user or "-"))
-        for pair in cfg.pairs:
-            state = (_("paused") if pair.paused else _("active")) if pair.initialized else _("first alignment to confirm")
-            count = listings.count(paths.workdir(pair.id))
-            print(f"\n[{pair.id}] {pair.name}: {state}")
-            print(f"  {pair.local}  ⇄  Koofr {pair.remote}")
-            if count is not None:
-                print("  " + _("{n} entries in the last synced state").format(n=count))
-        return 0
 
-    if args.command == "add":
-        local = str(Path(args.local).expanduser().resolve())
-        remote = config.normalize_remote(args.remote)
-        problems = (preflight.check_local_root(local) + preflight.check_overlap(local, remote, cfg)
-                    + preflight.check_koofr_desktop(local, preflight.koofr_desktop_config()))
-        if remote == "/":
-            problems.append(preflight.Problem("remote-root", _("Choose a folder on Koofr, not the whole Koofr storage."), "/"))
-        problems = problems or preflight.scan_names(local, remote, skip=default_excluded)
-        if problems:
-            for p in problems:
-                print(f"- {p.message} {p.path}", file=sys.stderr)
-            return 1
-        dev, ino = preflight.root_identity(local)
-        pair = config.Pair(config.Pair.new_id(), local, remote, root_dev=dev, root_ino=ino)
-        preflight.claim_root(pair)
-        cfg.pairs.append(pair)
-        _save(cfg, paths)
-        print(_("Added [{id}]. Next: spola align {id}").format(id=pair.id))
-        return 0
+def render(data, args):
+    if args.json:
+        print(json.dumps(data, ensure_ascii=True))
+    else:
+        for message in data.get("notices", []):
+            print(message)
+        if "plan" in data:
+            plan = Plan(**data["plan"])
+            if args.command == "verify":
+                print(ngettext("{n} file the same on both sides", "{n} files the same on both sides",
+                               data["identical"]).format(n=data["identical"]))
+                for title, items in ((_("Only on this computer"), plan.upload), (_("Only on Koofr"), plan.download),
+                                     (_("Different"), plan.conflicts), (_("Could not be compared"), plan.error_paths)):
+                    if items:
+                        print(title, *items, sep="\n  ")
+            else:
+                _print_links(SimpleNamespace(links_at_risk=[SimpleNamespace(**v) for v in data.get("links", [])]))
+                _print_plan(SimpleNamespace(plan=plan, complete=data["complete"], message=data["message"]))
+            if data.get("confirm"):
+                print("--confirm", data["confirm"])
+        elif "pairs" in data and args.command == "status":
+            print(_("Account: {user}").format(user=data["account"] or "-"))
+            for pair in data["pairs"]:
+                state = pair["status"]
+                label = _("Spola is closed") if state == "offline" else status_text(Status[state.upper()])
+                print(f"[{pair['id']}] {pair['name']}  {label}")
+                print(f"  {pair['local']} ⇄ Koofr {pair['remote']}")
+                if pair["message"]:
+                    print(" ", pair["message"])
+                if pair["blocked_paths"]:
+                    print(*pair["blocked_paths"], sep="\n")
+        elif "text" in data:
+            print(data["text"], end="")
+        elif not data.get("error"):
+            print(json.dumps(data, ensure_ascii=False, indent=2))
+        if data.get("error"):
+            _fail(data["error"])
+            if data.get("status") == "needs_confirmation":
+                print(_("Look at the preview (spola preview {id} --force) and confirm with: spola sync {id} --force")
+                      .format(id=data["id"]))
+            elif data.get("status") == "needs_repair":
+                print(_("Repair with: spola repair {id}").format(id=data["id"]))
+    return int(bool(data.get("error") or data.get("different") or data.get("errors")))
 
-    pair = _find_pair(cfg, args.pair)
-    if pair is None:
-        return _fail(_("No such pair: {key}").format(key=args.pair))
 
-    if args.command == "remove":
-        # under the pair's lock: a run of it in another process keeps its
-        # state until it is over (then no run finds the pair any more)
-        try:
-            lock = take_pair_lock(paths.lock_file(pair.id))
-        except PairBusy:
-            return _fail(_("This folder is being synced by another Spola process."))
-        try:
-            cfg.pairs.remove(pair)
-            _save(cfg, paths)
-            preflight.release_root(pair)
-        finally:
-            release_pair_lock(lock)
-        paths.forget(pair.id)
-        print(_("Removed. No file was deleted."))
-        return 0
-
-    driver = Driver(paths, cfg)
-    creds = _credentials(cfg, rclone, driver.engine.dev_remote)
-    if creds is None:
-        return _fail(_("Not signed in: run 'spola login'."))
-    driver.sign_in(creds)
-    rt = driver.engine.runtime[pair.id]
-
-    if args.command == "verify":
-        outcome, error = driver.verify(pair)
-        if outcome is None:
-            return _fail(error)
-        if outcome.result is not Result.OK:
-            return _fail(outcome.message)
-        plan = outcome.plan
-        print(ngettext("{n} file the same on both sides", "{n} files the same on both sides", outcome.identical)
-              .format(n=outcome.identical))
-        for title, items in ((_("Only on this computer"), plan.upload), (_("Only on Koofr"), plan.download),
-                             (_("Different"), plan.conflicts), (_("Could not be compared"), plan.error_paths)):
-            if items:
-                print(f"{title} ({len(items)}):")
-                for path in items:
-                    print(f"  {path}")
-        return 0 if not (plan.upload or plan.download or plan.conflicts or plan.error_paths) else 1
-
-    if args.command == "preview" or (args.command == "sync" and args.dry_run):
-        mode = Mode.SYNC if pair.initialized or args.command == "sync" else Mode.RESYNC
-        kept, outcome, error = driver.preview(pair, mode, args.force)
-        if outcome is None:
-            return _fail(error)
-        _print_links(kept)
-        _print_plan(outcome)
-        return 0 if outcome.complete else 1
-
-    if args.command in ("align", "repair"):
-        if args.command == "align" and pair.initialized:
-            return _fail(_("This pair is already aligned."))
-        kept, outcome, error = driver.preview(pair, Mode.RESYNC, False)
-        if outcome is None:
-            return _fail(error)
-        _print_plan(outcome)
-        if not outcome.complete or not _ask("\n" + _("Go ahead?")):
-            return 1
-        outcome, error = driver.confirm(pair, Mode.RESYNC, False)
-        if outcome is not None and outcome.result is Result.OK and pair.initialized:
-            print(_("Aligned."))
-            driver.tell()
-            return 0
-        driver.tell()
-        if outcome is None:
-            return _fail(error)
-        _print_plan(outcome, rt.message)
-        return 1
-
-    if args.command == "sync":
-        why = driver.sync(pair)
-        if why:
-            return _fail(why)
-        outcome = driver.asked
-        if args.force and rt.status is Status.NEEDS_CONFIRMATION:
-            # as the window's review: the preview past the checks, then a
-            # confirmation bound to what it showed
-            print(rt.message)
-            kept, outcome, error = driver.preview(pair, Mode.SYNC, True)
-            if outcome is None:
-                return _fail(error)
-            _print_links(kept)
-            _print_plan(outcome)
-            if not outcome.complete or not _ask("\n" + _("Go past the safety checks and do this?")):
+def main(argv: list[str]) -> int:
+    try:
+        args = parse(argv)
+        if args.command == "forget-windows":
+            return _forget_windows()
+        paths = services.app_paths()
+        data = run(paths, args)
+        if (args.command == "sync" and args.force and not args.dry_run and args.confirm is None
+                and data.get("status") == "needs_confirmation"):
+            args.dry_run = True
+            data = run(paths, args)
+            args.dry_run = False
+        if not args.json and args.command in ("align", "repair", "sync") and data.get("confirm") and not args.dry_run:
+            render(data, args)
+            if not _ask(_("Go ahead?")):
                 return 1
-            outcome, error = driver.confirm(pair, Mode.SYNC, True)
-            if outcome is None:
-                return _fail(error)
-        if outcome is None:             # the run did not start: the pair's status says why
-            _fail(rt.message)
-        else:
-            _print_plan(outcome, rt.message)
-        driver.tell()
-        _next_step(pair, rt.status)
-        return 0 if outcome is not None and outcome.result is Result.OK else 1
-    return 1
+            args.confirm = data["confirm"]
+            data = run(paths, args)
+        return render(data, args)
+    except (ValueError, RuntimeError, EOFError, OSError, GLib.Error) as error:
+        return render({"error": str(error) or _("Stopped.")}, SimpleNamespace(json="--json" in argv))

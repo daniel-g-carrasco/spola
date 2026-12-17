@@ -172,6 +172,15 @@ class SpolaApp(Adw.Application):
             Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(str(SOURCE_ICONS))
 
         paths = services.app_paths()
+        from spola.app import control
+        from spola.app.runner import PairBusy
+        self._profile = control.owner(paths)
+        try:
+            self._profile.__enter__()
+        except (PairBusy, OSError):
+            self._profile = None
+            self.quit()
+            return
         cfg = config.load(paths.config_file)
         self.engine = Engine(paths, cfg)
         for notice in cfg.notices:
@@ -256,6 +265,58 @@ class SpolaApp(Adw.Application):
             project = services.project()
             run_in_thread(lambda: updates.clean_downloads(project), lambda *_: None)    # earlier updates' installers
 
+        from spola.app import commands
+        try:
+            self._server = control.Server(paths, lambda data: commands.serve(self.engine, data))
+        except OSError as error:
+            complain("starting command service", error)
+
+    def do_shutdown(self):
+        try:
+            if getattr(self, "_server", None):
+                self._server.close()
+            Adw.Application.do_shutdown(self)
+        finally:
+            if getattr(self, "_profile", None):
+                self._profile.__exit__(None, None, None)
+                self._profile = None
+
+    def show_kept_copy(self, version):
+        from .window import open_version
+        open_version(self._window(), self.engine, version)
+
+    def copy_share_url(self, url):
+        Gdk.Display.get_default().get_clipboard().set(url)
+
+    def command_action(self, args, pair):
+        if args.command == "show":
+            self.activate()
+            if args.page in ("preferences", "about", "import"):
+                name = "import-koofr-desktop" if args.page == "import" else args.page
+                self.activate_action(name, None)
+            elif args.page == "add":
+                self._window().add_folder()
+            elif pair and args.page == "review":
+                self._review(pair.id)
+            elif pair:
+                self._window().show_pair(pair.id)
+        elif args.command == "quit":
+            GLib.timeout_add(100, lambda: self._quit() and False)
+        elif args.command in ("open", "share"):
+            path = os.path.abspath(os.path.join(pair.local, args.path))
+            if os.path.commonpath([path, pair.local]) != pair.local:
+                raise ValueError(_("Choose a path inside the synced folder."))
+            if args.command == "share":
+                self._share(path)
+            elif args.koofr:
+                self._open_on_koofr(path)
+            elif os.path.isdir(path):
+                self._open_folder(path)
+            else:
+                self._reveal(path)
+        else:
+            raise ValueError(_("This action is unavailable on this system."))
+
     # -- a newer Spola (Windows: on Linux the Flatpak brings it) ----------------------
 
     def window_came_back(self) -> None:
@@ -287,10 +348,27 @@ class SpolaApp(Adw.Application):
             self.check_updates(manual=False)
         return False
 
-    def check_updates(self, manual: bool) -> None:
+    def check_updates(self, manual: bool, reply=None, install=None) -> None:
         from spola.app import updates
 
         def done(release, error) -> None:
+            if reply:
+                if error:
+                    reply(error=_("The check for updates failed: {error}").format(error=error))
+                    return
+                newer = updates.is_newer(release.version, __version__)
+                if install is not None:
+                    if not (newer and release.version == install and updates.installed_build()
+                            and updates.installer_of(project, release)):
+                        reply(error=_("This action is unavailable on this system."))
+                        return
+                    if self._syncing():
+                        reply(error=_("Wait for the current sync to finish."))
+                        return
+                    self._show_update(release)._download()
+                reply(version=release.version, newer=newer, notes=release.notes, url=release.url,
+                      accepted=install is not None)
+                return
             if error:
                 if manual:
                     self._window().toast(_("The check for updates failed: {error}").format(error=error))
@@ -342,11 +420,13 @@ class SpolaApp(Adw.Application):
             self._held_update = None
             self._offer_update(release, asked)
 
-    def _show_update(self, release) -> None:
+    def _show_update(self, release):
         from .update_dialog import UpdateDialog
         window = self._window()
         window.present()
-        UpdateDialog(release).present(window)
+        dialog = UpdateDialog(release)
+        dialog.present(window)
+        return dialog
 
     def _sleep_guard(self) -> None:
         """No sleep while a sync runs: logind's lock where it is (every Linux
@@ -394,6 +474,8 @@ class SpolaApp(Adw.Application):
                 complain("using the Koofr password", e)
 
     def do_command_line(self, command_line):
+        if self.engine is None:
+            return 1
         options = command_line.get_options_dict()
         for name, handler in (("open-on-koofr", self._open_on_koofr), ("share", self._share),
                               ("copy-link", self._copy_link),

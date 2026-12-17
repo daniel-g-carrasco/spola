@@ -179,3 +179,13 @@ def suggestions(folders, local: str, pairs: Iterable, home: str | None = None,
         if len(found) >= limit:
             break
     return found[:limit]
+
+
+def pair_problems(cfg, local, remote):
+    from . import preflight
+    problems = (preflight.check_local_root(local) + preflight.check_overlap(local, remote, cfg)
+                + preflight.check_koofr_desktop(local, preflight.koofr_desktop_config()))
+    reason = blocked(remote, cfg.pairs)[1]
+    if reason:
+        problems.append(preflight.Problem("remote", reason, remote))
+    return problems

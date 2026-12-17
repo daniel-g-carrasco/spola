@@ -13,7 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from spola import APP_ID, APP_NAME, WINDOWS
+from spola import APP_ID, APP_NAME, EXE_NAME, WINDOWS
 from . import portal
 from spola.i18n import _
 from .paths import in_flatpak
@@ -60,7 +60,8 @@ def GLib_quote(command: str) -> str:
 def windows_command() -> str:
     """The installed Spola.exe, or Python and the launcher of a checkout."""
     if getattr(sys, "frozen", False):
-        return f'"{sys.executable}" --background'
+        # Settings may be changed by the console companion while the GUI is closed.
+        return f'"{Path(sys.executable).with_name(EXE_NAME + ".exe")}" --background'
     return f'"{sys.executable}" "{launcher()}" --background'
 
 

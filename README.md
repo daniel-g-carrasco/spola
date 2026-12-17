@@ -151,7 +151,17 @@ spola remove spola-test          # forget the pair; no file is deleted
 spola import-koofr-desktop       # take over Koofr Desktop's folders
 ```
 
-The command line uses the app's own engine, with the same checks: a sync that would remove a public link on Koofr, delete or change many files at once, or fill the disk stops and says why; `--force` then shows what it would do and asks before going past the check. It refuses to sync or preview a folder while the app runs: the app does it.
+Use `bin/spola` from the checkout, `flatpak run io.github.daniel_g_carrasco.spola` for the installed Flatpak, or `Spola-cli.exe` next to the Windows application. Use the same profile as the app. A running Spola handles the request on its own engine. Without a running instance, the command takes exclusive ownership until its work ends. See [the command reference](docs/cli.md) for all settings and actions.
+
+```bash
+spola status --json
+spola exclusions library add '- /games/**' --json
+spola preview library --realign --json
+# Review the plan, then pass the returned code once.
+spola repair library --confirm CODE --json
+```
+
+A sync that would remove public links or delete or change too many files stops for review. Use `preview PAIR --force` and then `sync PAIR --force --confirm CODE`. Confirmation repeats the dry run and refuses a changed or incomplete plan. The normal safety checks still apply.
 
 ## Development
 

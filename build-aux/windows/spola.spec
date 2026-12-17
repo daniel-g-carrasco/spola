@@ -65,7 +65,12 @@ exe = EXE(
     manifest=str(Path(SPECPATH) / 'spola.manifest'),
 )
 
-coll = COLLECT(exe, a.binaries, a.datas, name='Spola')
+# A windowless PyInstaller process has no standard streams. The terminal
+# launcher shares the very same modules, data and application profile.
+cli = EXE(pyz, a.scripts, exclude_binaries=True, name='Spola-cli', console=True,
+          icon=str(ROOT / 'build-aux' / 'windows' / 'spola.ico'),
+          manifest=str(ROOT / 'build-aux' / 'windows' / 'spola.manifest'))
+coll = COLLECT(exe, cli, a.binaries, a.datas, name='Spola')
 
 # the licence's text goes with the program (GPL-3.0-or-later): next to
 # Spola.exe, so the installer and the portable zip both carry it

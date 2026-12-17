@@ -114,6 +114,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.56" date="2026-12-17" type="development">
+      <description>
+        <p>Control the running app from the terminal, read live status as JSON and change exclusions or preferences. Confirm reviewed plans with a single-use code. Spola checks for changes before proceeding.</p>
+      </description>
+    </release>
     <release version="0.3.55" date="2026-12-16" type="development">
       <description>
         <p>Spola shows the progress of background previews and both recovery options. It checks blocked folders again and resumes ordinary sync when safe. Incomplete previews cannot be confirmed.</p>
