@@ -1995,26 +1995,23 @@ class PreferencesDialog(Adw.PreferencesDialog):
         if days >= cfg.backup_days:
             self._set("backup_days", days)
             return
-        pair_ids = [pair.id for pair in cfg.pairs]
+        previous = cfg.backup_days
 
-        def work() -> tuple[int, int]:      # a walk of every backup to delete: not on the main loop
-            return preferences.expiry(paths, pair_ids, days)
-
-        def counted(result, error) -> None:
+        def counted(plan, error):
             if int(row.get_value()) != days:
-                return              # changed again meanwhile: its own count asks
-            if error is not None:   # nothing deleted without its word: the days as they were
+                return
+            if error or previous != cfg.backup_days:
                 row.set_value(cfg.backup_days)
-                self.window.toast(str(error))
-                return
-            if not result[0]:
-                self._set("backup_days", days)
-                return
-            self._ask_backup_days(days, *result, row, parent or (self if self.get_root() is not None else self.window))
-        run_in_thread(work, counted)
+                self.window.toast(_("This confirmation is invalid or the plan changed. Request a new preview."))
+            elif not plan.runs:
+                preferences.shorten_retention(self.engine, plan)
+            else:
+                self._ask_backup_days(plan, row, parent or (self if self.get_root() is not None else self.window))
+        run_in_thread(lambda: jobs.expiry(paths, previous, days), counted)
 
-    def _ask_backup_days(self, days: int, runs: int, size: int, row, parent: Gtk.Widget) -> None:
+    def _ask_backup_days(self, plan, row, parent: Gtk.Widget) -> None:
         cfg = self.engine.cfg
+        days, runs, size = plan.days, len(plan.runs), plan.size
         dialog = Adw.AlertDialog(
             heading=_("Delete Older Backups?"),
             body=ngettext("{n} backup older than {days} days is deleted at once: {size} of files replaced or "
@@ -2026,10 +2023,19 @@ class PreferencesDialog(Adw.PreferencesDialog):
         dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")
 
+        def checked(current, error):
+            if int(row.get_value()) != days:
+                return
+            if error or current != plan or cfg.backup_days != plan.previous:
+                row.set_value(cfg.backup_days)
+                self.window.toast(_("This confirmation is invalid or the plan changed. Request a new preview."))
+                return
+            preferences.shorten_retention(self.engine, plan)
+            row.set_value(cfg.backup_days)
+
         def chosen(_d, response):
             if response == "delete":
-                self._set("backup_days", days)
-                self.engine.prune_now()
+                run_in_thread(lambda: jobs.expiry(self.engine.paths, plan.previous, days), checked)
             else:
                 row.set_value(cfg.backup_days)
         dialog.connect("response", chosen)

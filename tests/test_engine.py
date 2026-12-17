@@ -2056,10 +2056,9 @@ class HelpersTest(unittest.TestCase):
                 run.mkdir(parents=True)
                 (run / "f").write_bytes(b"x" * size)
             (paths.backup_dir("p1") / "not-ours").mkdir()
-            self.assertEqual(jobs.backups_older_than(paths, "p1", 30, now), (0, 0))
-            self.assertEqual(jobs.backups_older_than(paths, "p1", 10, now), (1, 10))
-            self.assertEqual(jobs.backups_older_than(paths, "p1", 3, now), (2, 30))
-            self.assertEqual(jobs.backups_older_than(paths, "none", 3, now), (0, 0))
+            for days, count, size in [(30, 0, 0), (10, 1, 10), (3, 2, 30)]:
+                plan = jobs.expiry(paths, 60, days, now)
+                self.assertEqual((len(plan.runs), plan.size), (count, size))
 
     @_setup.needs_catalogue
     def test_conflict_words_follow_the_chosen_language(self):

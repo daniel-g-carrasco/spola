@@ -7,6 +7,17 @@ per le versioni precedenti fa fede CHANGELOG.md, in inglese).
 
 ## [Unreleased]
 
+## [0.3.57] - 2026-12-17
+
+### Correzioni
+- Con Spola chiusa, un cambio di rete durante un comando non avvia più la sincronizzazione delle altre cartelle.
+- Quando cambi account Koofr, Spola scarta le risposte tardive sulla condivisione e ferma le richieste successive della sessione precedente.
+- Se riduci i giorni di conservazione, Spola verifica quali copie hai esaminato prima di rimuoverle.
+- Spola protegge i dettagli degli errori imprevisti dei comandi nell’uscita del terminale e nei registri. Gli script possono riconoscerli dal codice `command_failed`.
+
+### Sicurezza
+- Spola include rclone 1.76.1. Prima della firma vengono controllati gli avvisi di sicurezza e i binari inclusi. Entrambi i pacchetti contengono un inventario dei componenti.
+
 ## [0.3.56] - 2026-12-17
 
 ### Aggiunte

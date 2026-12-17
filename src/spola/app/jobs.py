@@ -610,28 +610,79 @@ def rename_on_koofr(rclone: str, env: dict, cfg: Config, pair: Pair, paths: Path
     return ""
 
 
-def backups_older_than(paths: Paths, pair_id: str, days: int, now: float | None = None) -> tuple[int, int]:
-    """(runs, bytes) of this pair's backups that `days` of retention would
-    delete: what to say before a shorter retention is applied."""
+@dataclass(frozen=True)
+class ExpiredRun:
+    pair_id: str
+    name: str
+    size: int
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class Expiry:
+    previous: int
+    days: int
+    runs: tuple[ExpiredRun, ...]
+
+    @property
+    def size(self):
+        return sum(run.size for run in self.runs)
+
+
+def _directory(st):
+    # lstat also identifies Windows junctions, without following a second path lookup.
+    return stat.S_ISDIR(st.st_mode) and not getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def _plain_directory(path):
+    try:
+        return _directory(path.lstat())
+    except FileNotFoundError:
+        return False
+
+
+def backup_pairs(paths):
+    # Removed pairs keep their backups until the same retention expires.
+    root = paths.backup_dir("")
+    return sorted(p.name for p in root.iterdir() if _plain_directory(p)) if _plain_directory(root) else []
+
+
+def _expired(paths, pair_id, days, now):
     root = paths.backup_dir(pair_id)
+    if not _plain_directory(root.parent) or not _plain_directory(root):
+        return
+    for run in sorted(root.iterdir()):
+        stamp = versions.run_time(run.name)
+        if stamp is not None and now - stamp > days * 86400 and _plain_directory(run):
+            yield run
+
+
+def _describe_run(pair_id, run):
+    """Fingerprint names and file identities, including directories. Never follow links."""
+    digest = hashlib.sha256()
+    size = 0
+
+    def visit(path):
+        nonlocal size
+        st = path.lstat()
+        entry = (path.relative_to(run).as_posix(), st.st_mode, st.st_dev, st.st_ino,
+                 st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        digest.update(repr(entry).encode("utf-8", "surrogatepass"))
+        if _directory(st):
+            for child in sorted(path.iterdir()):
+                visit(child)
+        else:
+            size += st.st_size
+
+    visit(run)
+    return ExpiredRun(pair_id, run.name, size, digest.hexdigest())
+
+
+def expiry(paths, previous, days, now=None):
+    """A complete, ordered snapshot or an error. A failed scan never means zero."""
     now = time.time() if now is None else now
-    runs = size = 0
-    if not root.is_dir():
-        return 0, 0
-    for run in root.iterdir():
-        try:
-            stamp = time.mktime(time.strptime(run.name, "%Y%m%d-%H%M%S"))
-        except ValueError:
-            continue
-        if now - stamp > days * 86400 and run.is_dir() and not run.is_symlink():
-            runs += 1
-            for folder, _dirs, files in os.walk(run):
-                for name in files:
-                    try:
-                        size += os.lstat(os.path.join(folder, name)).st_size
-                    except OSError:
-                        pass
-    return runs, size
+    return Expiry(previous, days, tuple(_describe_run(pid, run) for pid in backup_pairs(paths)
+                                        for run in _expired(paths, pid, days, now)))
 
 
 # rclone's fragment of a download cut short (a crash, a kill, the power
@@ -680,22 +731,20 @@ def remove_stale_partials(pair: Pair, skip=default_excluded, now: float | None =
     return removed
 
 
-def prune_backups(paths: Paths, pair_id: str, days: int, now: float | None = None) -> int:
-    """Delete this pair's run backups older than `days`, each with its
-    manifest (versions.py: no run left in the index without its copies);
-    return how many. The only place where Spola deletes a kept copy."""
+def prune_backups(paths: Paths, pair_id: str, days: int, now: float | None = None, *, approved=None) -> int:
+    """Periodic retention or only the reviewed groups, checked again just before removal."""
     root = paths.backup_dir(pair_id)
     now = time.time() if now is None else now
     removed = 0
-    if not root.is_dir():
+    if not _plain_directory(root.parent) or not _plain_directory(root):
         return 0
-    for run in root.iterdir():
-        stamp = versions.run_time(run.name)
-        if stamp is None:
-            continue    # not ours: never touch it (a manifest is handled with its run)
-        if now - stamp > days * 86400 and run.is_dir() and not run.is_symlink():
-            shutil.rmtree(run)
-            removed += 1
+    for run in _expired(paths, pair_id, days, now):
+        if approved is not None and _describe_run(pair_id, run) not in approved:
+            continue
+        shutil.rmtree(run)
+        removed += 1
+    if approved is not None:
+        return removed       # orphan manifests and interrupted writes are periodic maintenance
     # manifests whose run is gone (the retention above, or a run removed by
     # hand), and temporary files of a manifest write cut short
     for item in root.iterdir():

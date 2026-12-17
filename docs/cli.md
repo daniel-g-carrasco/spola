@@ -4,6 +4,8 @@ Usa `bin/spola` dalla copia sorgente, `flatpak run io.github.daniel_g_carrasco.s
 
 `P` indica una coppia per identificativo, nome univoco o cartella locale. Per i nomi duplicati usa l’identificativo. I percorsi di file dentro una coppia sono relativi alla radice. `spola --help` elenca i comandi e `spola COMANDO --help` gli argomenti. Con `--json` prima o dopo il comando si legge un oggetto da stdout. Gli avvisi tecnici possono andare su stderr. Controlla il codice di uscita e l’eventuale campo `error`. Anche una verifica con differenze o una risoluzione parziale esce con 1. Un comando che risponde `accepted` ha consegnato la richiesta. Leggi `status` per seguirla.
 
+In caso di errore imprevisto la risposta JSON contiene anche `"error_code": "command_failed"`. Per gli errori di validazione leggi `error`. Il codice resta invariato quando cambia la lingua.
+
 ## Una nuova esclusione
 
 ```sh
@@ -57,6 +59,8 @@ Le azioni grafiche richiedono Spola aperta. Su Windows `check-updates` legge la 
 * Per tutte le coppie ci sono `paused_all`, `pause_on_metered`, `pause_on_power_saver`, `keep_awake`, `autostart`, `backup_days` (1–365), `poll_minutes` e `full_check_minutes` (minimo un minuto). La regola generale `conflict_rule` accetta `ask`, `newer`, `both`. La lingua `conflict_language` accetta `it`, `en` o la stringa vuota per la lingua del sistema.
 * `upload_limit_kb` e `download_limit_kb` sono in KiB/s (0–1 000 000, zero senza limite). Si applicano dal prossimo giro.
 * Linux offre `tray_icon` e `nautilus_integration`. Dopo un cambio dell’integrazione riavvia il gestore dei file. Windows offre `explorer_status`, `explorer_menu` e `check_updates`. Le integrazioni gestite dall’app si aggiornano all’avvio se è chiusa.
+
+Quando riduci `backup_days`, l’anteprima riporta in `preview.groups` gli identificativi delle coppie, i nomi dei gruppi e i byte. Sono comprese le copie di coppie già rimosse. Ripeti il comando con `--confirm CODICE`. Se cambia la selezione serve una nuova anteprima. Le copie cambiate dopo la conferma restano escluse dalla pulizia immediata. La manutenzione periodica applica la nuova durata.
 
 ## Condivisione
 

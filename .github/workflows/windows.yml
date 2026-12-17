@@ -17,9 +17,9 @@ on:
   workflow_call:
 
 env:
-  SPOLA_RCLONE_RELEASE: "1.76.0"
+  SPOLA_RCLONE_RELEASE: "1.76.1"
   # The SHA-256 pinned for both the probe and the packaged copy.
-  SPOLA_RCLONE_SHA256: "8b4fd2737ade4e70c057ef4a49deb7cffe94b0fb9d7587c189d149823f21a1dc"
+  SPOLA_RCLONE_SHA256: "dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8"
   # Inno Setup, the official release checked by its SHA-256 (GitHub's digest)
   INNO_VERSION: "6.7.3"
   INNO_SHA256: "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
@@ -157,7 +157,7 @@ jobs:
           rm -rf "$I/share/icons/AdwaitaLegacy" "$I/share/icons/Adwaita/cursors"
           gtk4-update-icon-cache -q -t -f "$I/share/icons/Adwaita"
           gtk4-update-icon-cache -q -t -f "$I/share/icons/hicolor"
-          test -f "$I/rclone.exe" -o -f dist/Spola/rclone.exe
+          test -f "$I/rclone.exe"
           test -f "$I/gdbus.exe" -o -f dist/Spola/gdbus.exe
           test -f "$I/share/locale/it/LC_MESSAGES/spola.mo"
           grep -q "GNU GENERAL PUBLIC LICENSE" dist/Spola/LICENSE.txt
@@ -170,6 +170,10 @@ jobs:
           export SPOLA_DEV_REMOTE="$OUT\\remote" SPOLA_SCREENSHOT="$OUT\\window.png" SPOLA_SCREENSHOT_DELAY=8
           env -u SPOLA_RCLONE MSYSTEM= timeout 120 ./dist/Spola/Spola.exe || true
           test -f smoke/window.png
+      - name: Inventory the bundled runtime and rclone before both packages
+        run: |
+          pacman -Q > msys2-packages.txt
+          python tools/spola_inventory.py record dist/Spola --packages msys2-packages.txt
       - name: Package
         run: |
           VERSION="${GITHUB_REF_NAME}"
@@ -194,6 +198,10 @@ jobs:
           $opts = '/VERYSILENT', '/CURRENTUSER', '/SUPPRESSMSGBOXES', '/NORESTART'
           $p = Start-Process $setup -ArgumentList $opts -Wait -PassThru
           if ($p.ExitCode -ne 0) { Write-Error "install: $($p.ExitCode)"; exit 1 }
+          foreach ($file in 'spola-inventory.json', '_internal\rclone.exe') {
+            $installed = Get-FileHash "$env:LOCALAPPDATA\Programs\Spola\$file"
+            if ($installed.Hash -ne (Get-FileHash "dist\Spola\$file").Hash) { throw "installed $file differs" }
+          }
           Start-Process "$env:LOCALAPPDATA\Programs\Spola\Spola.exe" -ArgumentList '--background'
           Start-Sleep 20
           if (-not (Get-Process Spola -ErrorAction SilentlyContinue)) { Write-Error 'Spola did not start'; exit 1 }

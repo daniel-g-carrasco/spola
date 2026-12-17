@@ -19,6 +19,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from spola import APP_ID, APP_NAME, PACKAGE_DIR, WINDOWS, __version__, i18n
 from spola.app import autostart, config, file_managers, portal, recent, secrets
 from spola.app.account import Credentials  # noqa: E402
+from spola.app.command_errors import CommandError  # noqa: E402
 from spola.app.dbus_service import SyncService  # noqa: E402
 from spola.app.status import StatusFile  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
@@ -305,7 +306,7 @@ class SpolaApp(Adw.Application):
         elif args.command in ("open", "share"):
             path = os.path.abspath(os.path.join(pair.local, args.path))
             if os.path.commonpath([path, pair.local]) != pair.local:
-                raise ValueError(_("Choose a path inside the synced folder."))
+                raise CommandError(_("Choose a path inside the synced folder."))
             if args.command == "share":
                 self._share(path)
             elif args.koofr:
@@ -315,7 +316,7 @@ class SpolaApp(Adw.Application):
             else:
                 self._reveal(path)
         else:
-            raise ValueError(_("This action is unavailable on this system."))
+            raise CommandError(_("This action is unavailable on this system."))
 
     # -- a newer Spola (Windows: on Linux the Flatpak brings it) ----------------------
 

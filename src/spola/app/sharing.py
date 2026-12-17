@@ -211,7 +211,34 @@ def _validate_permissions(permissions: Mapping[str, bool], is_dir: bool) -> dict
     return dict(permissions)
 
 
+class Session:
+    """Identity captured on the engine thread for the lifetime of a sharing operation."""
+
+    def __init__(self, engine):
+        self.engine = engine
+        self.creds = engine.creds
+        self.serial = getattr(engine, "login_serial", 0)
+        self.mount_id = engine.cfg.mount_id
+
+    def current(self):
+        return (self.creds is not None and self.creds is self.engine.creds
+                and self.serial == getattr(self.engine, "login_serial", 0)
+                and self.mount_id == self.engine.cfg.mount_id)
+
+    def require_current(self):
+        if not self.current():
+            raise SharingError(_("The Koofr account changed. Open Share… again."))
+
+    def client(self):
+        self.require_current()
+        client = Client(self.creds.user, self.creds.password, self.mount_id)
+        client.before_request = self.require_current
+        return client
+
+
 class Client:
+    before_request = None
+
     def __init__(self, user: str, password: str, mount_id: str):
         self._user = user
         self._password = password
@@ -226,6 +253,9 @@ class Client:
         request = urllib.request.Request(KOOFR_WEB + url + ("?" + urllib.parse.urlencode(params) if params else ""),
                                          data=json.dumps(body).encode() if body is not None else None,
                                          method=method, headers=headers)
+        # A single action may issue several requests. Recheck before each one.
+        if self.before_request:
+            self.before_request()
         try:
             with _open(request, TIMEOUT) as response:
                 raw = response.read()

@@ -17,6 +17,7 @@ on:
       - build-aux/flatpak/io.github.daniel_g_carrasco.spola.yaml
       - tools/check_rclone_advisories.py
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

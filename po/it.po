@@ -288,8 +288,8 @@ msgstr "Tutti i file di un lato sono cambiati insieme"
 
 #: src/spola/app/engine.py:497 src/spola/cli.py:117
 #, python-brace-format
-msgid "The settings could not be saved: {error}"
-msgstr "Impossibile salvare le impostazioni: {error}"
+msgid "The settings could not be saved."
+msgstr "Impossibile salvare le impostazioni."
 
 #: src/spola/app/engine.py:639 src/spola/app/engine.py:1199
 #: src/spola/app/engine.py:1434 src/spola/app/trash_service.py:107
@@ -1112,10 +1112,16 @@ msgstr "{stem} (versione del {date}){ext}"
 
 #: src/spola/cli.py:68
 #, python-brace-format
-msgid "Cannot tell whether Spola is running ({error}): make sure it is not."
-msgstr ""
-"Impossibile sapere se Spola è in esecuzione ({error}): assicurati che non lo "
-"sia."
+msgid "Cannot tell whether Spola is running. Make sure it is closed."
+msgstr "Impossibile sapere se Spola è in esecuzione. Assicurati che sia chiusa."
+
+#: src/spola/app/command_errors.py
+msgid "The command could not be completed."
+msgstr "Impossibile completare il comando."
+
+#: src/spola/cli.py
+msgid "Invalid command arguments. Run spola --help."
+msgstr "Argomenti del comando non validi. Esegui spola --help."
 
 #: src/spola/cli.py:103 src/spola/gui/plan_tree.py:32 src/spola/gui/ui.py:151
 #: src/spola/gui/window.py:1234

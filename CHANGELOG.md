@@ -6,6 +6,17 @@ are still `0.x`, development releases, published as Flatpak updates from
 Spola's repository and, since 0.3.11, as Windows installers. The same notes,
 shorter, are in the app's metainfo, which software centres show.
 
+## [0.3.57] - 2026-12-17
+
+### Fixed
+- Prevent a network change during a standalone command from starting a sync of other folders.
+- Discard late sharing replies after switching Koofr accounts and stop further requests from the previous session.
+- Check exactly which backups were reviewed before removing them when retention is shortened.
+- Keep unexpected command errors out of terminal output and logs. Scripts can recognize them by the `command_failed` code.
+
+### Security
+- Ship rclone 1.76.1. Check advisories and the packaged binaries before signing. Both packages include a component inventory.
+
 ## [0.3.56] - 2026-12-17
 
 ### Added
@@ -877,7 +888,8 @@ anything was published.
 - First development version: one or more folder pairs, two-way sync with
   previews and safety stops, tray icon.
 
-[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.56...main
+[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.57...main
+[0.3.57]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.57
 [0.3.56]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.56
 [0.3.55]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.55
 [0.3.54]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.54
