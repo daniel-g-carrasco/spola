@@ -17,6 +17,24 @@ from .rclone import denial_message, koofr_env, no_window, obscure, remote_denial
 TIMEOUT = 60
 
 
+def forget_password(user):
+    if user:
+        from . import secrets
+        secrets.clear(user)
+
+
+def login(rclone, paths, user, password):
+    from . import koofr_api, secrets
+    creds = Credentials.from_password(user, password, rclone)
+    quota = check(rclone, paths, creds)
+    secrets.store(user, password)
+    try:
+        mount = koofr_api.primary_mount_id(user, password)
+    except koofr_api.ApiError:
+        mount = ""
+    return creds, mount, quota
+
+
 class AccountError(Exception):
     pass
 

@@ -308,6 +308,13 @@ def _folded(files: set[str]) -> set[str]:
     return {f.casefold() for f in files}
 
 
+def refused_names(paths, pair, known=None):
+    if known is None:
+        workdir = paths.workdir(pair.id)
+        known = (_load(workdir, 1) or []) if listings.find(workdir, 1) else []
+    return refused_paths(pair.local, pair.remote, frozenset(e.path for e in known), skip=excluded_for(paths, pair))
+
+
 def prepare(cfg: Config, pair: Pair, paths: Paths, mode: Mode = Mode.SYNC,
             dry_run: bool = False, force: bool = False,
             path2_override: str | None = None, koofr_files=None, wait_for_writes: bool = False,
@@ -335,7 +342,7 @@ def prepare(cfg: Config, pair: Pair, paths: Paths, mode: Mode = Mode.SYNC,
     # A missing subtree must be caught before a remote comparison (including
     # the special case of the first sync after aligning two empty folders).
     skip = excluded_for(paths, pair)
-    refused = refused_paths(pair.local, pair.remote, frozenset(e.path for e in known), skip=skip)
+    refused = refused_names(paths, pair, known)
     if mode is Mode.SYNC and listings.find(workdir, 1) and listings.count(workdir) == 0:
         # bisync refuses a run from an empty listing ("Empty prior Path1
         # listing. Cannot sync to an empty directory"): two folders empty

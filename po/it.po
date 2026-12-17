@@ -1165,10 +1165,6 @@ msgstr "accedi con la tua e-mail di Koofr e una password per applicazioni"
 msgid "remove the app password from the keyring"
 msgstr "rimuovi la password per applicazioni dal portachiavi"
 
-#: src/spola/cli.py:289
-msgid "show the folder pairs"
-msgstr "mostra le coppie di cartelle"
-
 #: src/spola/cli.py:290
 msgid "add a folder pair"
 msgstr "aggiungi una coppia di cartelle"
@@ -1180,23 +1176,6 @@ msgstr "dimentica una coppia di cartelle (nessun file viene eliminato)"
 #: src/spola/cli.py:295
 msgid "take over the folder pairs of Koofr Desktop (stopped first)"
 msgstr "rileva le coppie di cartelle di Koofr Desktop (prima va fermato)"
-
-#: src/spola/cli.py:296
-#, python-format
-msgid ""
-"Koofr Desktop's config.json (default: ~/.koofr/config.json; on Windows, "
-"koofr\\config.json in %%APPDATA%%)"
-msgstr ""
-"il config.json di Koofr Desktop (predefinito: ~/.koofr/config.json; su "
-"Windows, koofr\\config.json in %%APPDATA%%)"
-
-#: src/spola/cli.py:297
-msgid ""
-"Windows: take Spola's status and entries out of File Explorer (the "
-"uninstaller does it)"
-msgstr ""
-"Windows: toglie da Esplora file lo stato e le voci di Spola (lo fa il "
-"programma di disinstallazione)"
 
 #: src/spola/cli.py:299
 msgid "show what the next sync would do"
@@ -1220,18 +1199,14 @@ msgstr "sincronizza subito una coppia"
 msgid "compare both sides by size and checksum, changing nothing"
 msgstr "confronta i due lati per dimensione e checksum, senza cambiare nulla"
 
-#: src/spola/cli.py:308
-msgid "go past the safety checks (only after looking at the preview)"
-msgstr "supera i controlli di sicurezza (solo dopo aver guardato l'anteprima)"
-
 #: src/spola/cli.py:318
 #, python-brace-format
 msgid "Settings: {what}"
 msgstr "Impostazioni: {what}"
 
 #: src/spola/cli.py:329
-msgid "Spola is running: use its window, or quit it first."
-msgstr "Spola è in esecuzione: usa la sua finestra, oppure chiudila prima."
+msgid "Spola is running without a command channel. Restart the updated version."
+msgstr "Spola è in esecuzione senza il canale per i comandi. Riavvia la versione aggiornata."
 
 #: src/spola/cli.py:333
 #, python-brace-format
@@ -1246,61 +1221,10 @@ msgstr "E-mail di Koofr: "
 msgid "App password: "
 msgstr "Password per applicazioni: "
 
-#: src/spola/cli.py:348
-#, python-brace-format
-msgid "Signed in. Free space: {free} GB"
-msgstr "Accesso effettuato. Spazio libero: {free} GB"
-
-#: src/spola/cli.py:355
-msgid "Signed out."
-msgstr "Disconnesso."
-
-#: src/spola/cli.py:373 src/spola/cli.py:387
-msgid "paused"
-msgstr "in pausa"
-
-#: src/spola/cli.py:373
-msgid "to align"
-msgstr "da allineare"
-
-#: src/spola/cli.py:381
-#, python-brace-format
-msgid "Added {n} pairs. Next: spola align <pair> for each, preview first."
-msgstr ""
-"Aggiunte {n} coppie. Prossimo passo: spola align <coppia> per ciascuna, "
-"prima l'anteprima."
-
-#: src/spola/cli.py:385
-#, python-brace-format
-msgid "Account: {user}"
-msgstr "Account: {user}"
-
-#: src/spola/cli.py:387
-msgid "active"
-msgstr "attiva"
-
-#: src/spola/cli.py:387
-msgid "first alignment to confirm"
-msgstr "primo allineamento da confermare"
-
-#: src/spola/cli.py:392
-#, python-brace-format
-msgid "{n} entries in the last synced state"
-msgstr "{n} voci nell'ultimo stato sincronizzato"
-
-#: src/spola/cli.py:412
-#, python-brace-format
-msgid "Added [{id}]. Next: spola align {id}"
-msgstr "Aggiunta [{id}]. Prossimo passo: spola align {id}"
-
 #: src/spola/cli.py:417
 #, python-brace-format
 msgid "No such pair: {key}"
 msgstr "Coppia inesistente: {key}"
-
-#: src/spola/cli.py:433
-msgid "Removed. No file was deleted."
-msgstr "Rimossa. Nessun file è stato eliminato."
 
 #: src/spola/cli.py:439
 msgid "Not signed in: run 'spola login'."
@@ -1336,14 +1260,6 @@ msgstr "Questa coppia è già allineata."
 #: src/spola/cli.py:476
 msgid "Go ahead?"
 msgstr "Procedo?"
-
-#: src/spola/cli.py:480
-msgid "Aligned."
-msgstr "Allineata."
-
-#: src/spola/cli.py:503
-msgid "Go past the safety checks and do this?"
-msgstr "Supero i controlli di sicurezza e procedo?"
 
 #: src/spola/core/filetree.py:112
 msgid "the whole folder"
@@ -4160,3 +4076,141 @@ msgstr "Koofr ha negato l’accesso (403). Controlla i tuoi permessi su Koofr."
 #, python-brace-format
 msgid "{problem} Checking again in {n} min."
 msgstr "{problem} Ricontrollo tra {n} min."
+
+msgid "A dry run cannot be confirmed."
+msgstr "Non si può confermare una simulazione."
+
+msgid "Account operations are disabled with a test remote."
+msgstr "Le operazioni sull’account sono disattivate con un archivio di prova."
+
+msgid "Available space on Koofr"
+msgstr "Spazio disponibile su Koofr"
+
+msgid "Browse or create folders on Koofr"
+msgstr "Esplora o crea cartelle su Koofr"
+
+msgid "Cancel the preview"
+msgstr "Annulla l’anteprima"
+
+msgid "Cancel the restore"
+msgstr "Annulla il ripristino"
+
+msgid "Cannot resume from this saved state."
+msgstr "Non è possibile riprendere da questo stato salvato."
+
+msgid "Check Koofr Desktop startup"
+msgstr "Controlla l’avvio di Koofr Desktop"
+
+msgid "Choose a path inside the synced folder."
+msgstr "Scegli un percorso all’interno della cartella sincronizzata."
+
+msgid "Choose an existing, unambiguous conflict."
+msgstr "Scegli un conflitto esistente e univoco."
+
+msgid "Copy Koofr Share Link"
+msgstr "Copia il link di condivisione Koofr"
+
+msgid "Create the missing folder on Koofr"
+msgstr "Crea la cartella mancante su Koofr"
+
+msgid "Diagnostic report"
+msgstr "Rapporto diagnostico"
+
+msgid "Filter rule or complete text. Use - to read from stdin."
+msgstr "Regola di filtro o testo completo. Usa - per leggere dall’ingresso standard."
+
+msgid "Invalid setting value. Allowed values or range: {values}"
+msgstr "Valore non valido. Valori o intervallo consentiti: {values}"
+
+msgid "List saved sync states"
+msgstr "Elenca gli stati di sincronizzazione salvati"
+
+msgid "Manage links and members"
+msgstr "Gestisci i link e le persone con accesso"
+
+msgid "No active link. Create one with sharing create first."
+msgstr "Nessun link attivo. Creane uno prima con sharing create."
+
+msgid "No matching name to rename."
+msgstr "Nessun nome corrispondente da rinominare."
+
+msgid "Pair id, name or local folder"
+msgstr "Identificativo, nome o cartella locale della coppia"
+
+msgid "Preview a new alignment"
+msgstr "Anteprima di un nuovo allineamento"
+
+msgid "Print one JSON response without prompting"
+msgstr "Stampa una sola risposta JSON senza fare domande"
+
+msgid "Provide one filter rule per line."
+msgstr "Indica una regola di filtro per riga."
+
+msgid "Read or change preferences"
+msgstr "Leggi o modifica le preferenze"
+
+msgid "Remove Spola from File Explorer"
+msgstr "Rimuovi Spola da Esplora file"
+
+msgid "Rename refused files"
+msgstr "Rinomina i file rifiutati"
+
+msgid "Resolve conflicts"
+msgstr "Risolvi i conflitti"
+
+msgid "Restore a kept copy"
+msgstr "Ripristina una copia conservata"
+
+msgid "Restore selected files"
+msgstr "Ripristina i file selezionati"
+
+msgid "Review a sync stopped by safety checks"
+msgstr "Controlla una sincronizzazione fermata per sicurezza"
+
+msgid "Several folders match. Use the pair id."
+msgstr "Più cartelle corrispondono. Usa l’identificativo della coppia."
+
+msgid "Share…"
+msgstr "Condividi…"
+
+msgid "Show live status and pending actions"
+msgstr "Mostra lo stato attuale e le azioni in attesa"
+
+msgid "Spola is busy or unreachable. Retry in the same profile or quit the older Spola and restart it."
+msgstr "Spola è occupata o irraggiungibile. Riprova nello stesso profilo o chiudi la vecchia versione di Spola e riavviala."
+
+msgid "Start Spola first with spola --background."
+msgstr "Prima avvia Spola con spola --background."
+
+msgid "The command is too large."
+msgstr "Il comando è troppo lungo."
+
+msgid "The selected files are no longer in the trash."
+msgstr "I file selezionati non sono più nel cestino."
+
+msgid "This action is unavailable on this system."
+msgstr "Questa azione non è disponibile su questo sistema."
+
+msgid "This confirmation is invalid or the plan changed. Request a new preview."
+msgstr "Il codice di conferma non è valido o il piano è cambiato. Richiedi una nuova anteprima."
+
+msgid "Unknown setting: {name}"
+msgstr "Impostazione sconosciuta: {name}"
+
+msgid "Use --user and --password-stdin for non-interactive login."
+msgstr "Usa --user e --password-stdin per accedere senza domande."
+
+msgid "Use repair for alignment or sync --force for a safety review."
+msgstr "Usa repair per l’allineamento o sync --force per verificare un arresto di sicurezza."
+
+msgid "Use the code from a fresh preview"
+msgstr "Usa il codice di un’anteprima aggiornata"
+
+msgid "Account: {user}"
+msgstr "Account: {user}"
+
+msgid "Spola is closed"
+msgstr "Spola è chiusa"
+
+msgid "With no command, open the window. Use --background to start in the tray."
+msgstr "Senza comandi si apre la finestra. Usa --background per avviare Spola nella barra delle applicazioni."

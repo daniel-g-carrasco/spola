@@ -14,9 +14,9 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from spola import APP_ID, APP_NAME, KOOFR_APP_PASSWORDS_URL, WINDOWS  # noqa: E402
-from spola.app import account, autostart, conflicts, file_managers, jobs, koofr_api  # noqa: E402
+from spola.app import account, preferences, file_managers, jobs, koofr_api  # noqa: E402
 from spola.core import activity  # noqa: E402
-from spola.app import preflight, report, secrets  # noqa: E402
+from spola.app import preflight, report  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.core.grouping import expected_remote, group_pairs  # noqa: E402
 from spola.i18n import _, count, ngettext, pgettext  # noqa: E402
@@ -386,26 +386,16 @@ class MainWindow(_WindowBase):
         self.login_error.set_visible(False)
 
         def work():
-            creds = account.Credentials.from_password(user, password, self.engine.rclone)
-            account.check(self.engine.rclone, self.engine.paths, creds)
-            secrets.store(user, password)
-            try:
-                mount_id = koofr_api.primary_mount_id(user, password)
-            except koofr_api.ApiError:
-                mount_id = ""      # the activity poll fetches it later
-            return creds, mount_id
+            return account.login(self.engine.rclone, self.engine.paths, user, password)
 
         def done(result, error):
             self.login_button.set_sensitive(True)
             if error:
                 self._login_failed(str(error))
                 return
-            creds, mount_id = result
+            creds, mount_id, _quota = result
             self.password.set_text("")
-            self.engine.cfg.user = creds.user
-            self.engine.cfg.mount_id = mount_id or self.engine.cfg.mount_id
-            self.engine.save_config()
-            self.engine.set_credentials(creds)
+            self.engine.signed_in(creds, mount_id)
             self.show_page()
 
         run_in_thread(work, done)
@@ -427,16 +417,14 @@ class MainWindow(_WindowBase):
             if response != "sign-out":
                 return
             try:
-                secrets.clear(user)
+                account.forget_password(user)
             except (GLib.Error, OSError) as e:      # the keyring, the Credential Manager
                 # signed out all the same; but Spola would sign in with it at
                 # its next start, so it is said
                 self.toast(_("The app password could not be removed from the keyring: {error}. Spola will sign "
                              "in with it again at its next start.")
                            .format(error=getattr(e, "message", None) or str(e)))
-            self.engine.set_paused_all(True)
-            self.engine.set_credentials(None)
-            self.engine.set_paused_all(False)
+            self.engine.sign_out()
             self.email.set_text(user)
             self.show_page()
             if done:
@@ -988,9 +976,7 @@ class PairPage(Adw.NavigationPage):
                                   subtitle=_("When off, nothing is copied either way until you turn it on"))
         self.keep.connect("notify::active", lambda r, _p: self.engine.set_paused(self.pair_id, not r.get_active()))
         group.add(self.keep)
-        rules = [("", _("As in Preferences")), (conflicts.ASK, _("Ask Me")),
-                 (conflicts.NEWER, _("Keep the Newer Version")), (conflicts.BOTH, _("Keep Both Versions")),
-                 (conflicts.LOCAL, _("Keep This Computer's Version")), (conflicts.KOOFR, _("Keep Koofr's Version"))]
+        rules = preferences.conflict_choices(pair=True)
         rule = Adw.ComboRow(title=_("When a File Changes on Both Sides"))
         rule.set_model(Gtk.StringList.new([label for _code, label in rules]))
         rule.set_selected(next((i for i, (code, _l) in enumerate(rules) if code == pair.conflict_rule), 0))
@@ -1872,10 +1858,10 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
         group = Adw.PreferencesGroup(title=pgettext("settings group", "Syncing"))
         metered = Adw.SwitchRow(title=_("Pause on metered connections"), active=cfg.pause_on_metered)
-        metered.connect("notify::active", lambda r, _p: self._set("pause_on_metered", r.get_active(), conditions=True))
+        metered.connect("notify::active", lambda r, _p: self._set("pause_on_metered", r.get_active()))
         group.add(metered)
         saver = Adw.SwitchRow(title=_("Pause in power saver mode"), active=cfg.pause_on_power_saver)
-        saver.connect("notify::active", lambda r, _p: self._set("pause_on_power_saver", r.get_active(), conditions=True))
+        saver.connect("notify::active", lambda r, _p: self._set("pause_on_power_saver", r.get_active()))
         group.add(saver)
         awake = Adw.SwitchRow(title=_("Keep the computer awake while syncing"),
                               subtitle=_("No sleep, lid closed or not, until the sync is done"), active=cfg.keep_awake)
@@ -1885,13 +1871,13 @@ class PreferencesDialog(Adw.PreferencesDialog):
             tray = Adw.SwitchRow(title=_("Icon in the notification area"),
                                  subtitle=_("Off when a widget of the desktop shows Spola's status instead, "
                                             "like the Noctalia plugin"), active=cfg.tray_icon)
-            tray.connect("notify::active", lambda r, _p: self._set_tray(r.get_active()))
+            tray.connect("notify::active", lambda r, _p: self._set("tray_icon", r.get_active()))
             group.add(tray)
         page.add(group)
 
         group = Adw.PreferencesGroup(title=_("Speed Limits"), description=_("In KB/s; 0 means no limit. Applied from the next sync."))
         for name, title in (("upload_limit_kb", _("Upload to Koofr")), ("download_limit_kb", _("Download from Koofr"))):
-            row = Adw.SpinRow.new_with_range(0, 1_000_000, 100)
+            row = Adw.SpinRow.new_with_range(*preferences.GENERAL[name].limits, 100)
             row.set_title(title)
             row.set_value(getattr(cfg, name))
             row.connect("notify::value", lambda r, _p, n=name: self._set(n, int(r.get_value())))
@@ -1901,7 +1887,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         group = Adw.PreferencesGroup(title=_("Startup"))
         auto = Adw.SwitchRow(title=_("Start at login"), subtitle=_("In the background, with the tray icon only"),
                              active=cfg.autostart)
-        auto.connect("notify::active", lambda r, _p: self._set_autostart(r.get_active()))
+        auto.connect("notify::active", lambda r, _p: self._set("autostart", r.get_active()))
         group.add(auto)
         if WINDOWS:
             updates = Adw.SwitchRow(title=_("Check for updates"), subtitle=_("Every 4 hours at most, from Spola's releases"),
@@ -1916,12 +1902,12 @@ class PreferencesDialog(Adw.PreferencesDialog):
                                    subtitle=_("A tick on what is in sync, arrows on what waits for a sync, as for "
                                               "OneDrive; the synced folders in the navigation pane"),
                                    active=cfg.explorer_status)
-            status.connect("notify::active", lambda r, _p: self._set_explorer_status(r.get_active()))
+            status.connect("notify::active", lambda r, _p: self._set("explorer_status", r.get_active()))
             group.add(status)
             menu = Adw.SwitchRow(title=_("Koofr entries in File Explorer's menu"),
                                  subtitle=_("“Open on Koofr” and “Share…”, in the synced folders"),
                                  active=cfg.explorer_menu)
-            menu.connect("notify::active", lambda r, _p: self._set_explorer_menu(r.get_active()))
+            menu.connect("notify::active", lambda r, _p: self._set("explorer_menu", r.get_active()))
             group.add(menu)
         else:
             try:
@@ -1932,7 +1918,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
                                   subtitle=_("Emblems and a Koofr menu in Files, Nemo and Caja; the Koofr menu in "
                                              "Dolphin and Thunar. Restart the file manager to apply."),
                                   active=file_managers.installed(), sensitive=available)
-            files.connect("notify::active", lambda r, _p: self._set_files(r.get_active()))
+            files.connect("notify::active", lambda r, _p: self._set("nautilus_integration", r.get_active()))
             group.add(files)
         page.add(group)
 
@@ -1940,7 +1926,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             "When a sync replaces or deletes a file here, Spola keeps the old copy for these days, then deletes it: "
             "a folder's page lists the copies, and a file manager restores them. Spola is not a backup program: "
             "for older versions of your own edits, use one such as {program}.").format(program=backup_program())))
-        days = Adw.SpinRow.new_with_range(1, 365, 1)
+        days = Adw.SpinRow.new_with_range(*preferences.GENERAL["backup_days"].limits, 1)
         days.set_title(_("Keep replaced and deleted files for"))
         days.set_subtitle(_("Days, in Spola’s local backup"))
         days.set_value(cfg.backup_days)
@@ -1965,8 +1951,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         page.add(group)
 
         group = Adw.PreferencesGroup(title=_("Conflicts"))
-        rules = [(conflicts.ASK, _("Ask Me")), (conflicts.NEWER, _("Keep the Newer Version")),
-                 (conflicts.BOTH, _("Keep Both Versions"))]
+        rules = preferences.conflict_choices(pair=False)
         rule = Adw.ComboRow(title=_("When a file changes on both sides"),
                             subtitle=_("Applied to new conflicts after each sync; a folder can have its own rule. "
                                        "A version that is not kept stays among the folder's kept copies."))
@@ -1974,7 +1959,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         rule.set_selected(next((i for i, (code, _l) in enumerate(rules) if code == cfg.conflict_rule), 0))
         rule.connect("notify::selected", lambda r, _p: self._set("conflict_rule", rules[r.get_selected()][0]))
         group.add(rule)
-        languages = [("", _("Desktop language")), ("en", "English"), ("it", "Italiano")]
+        languages = list(zip(preferences.GENERAL["conflict_language"].choices,
+                             (_("Desktop language"), "English", "Italiano"), strict=True))
         combo = Adw.ComboRow(title=_("Language of the conflict copies’ names"),
                              subtitle=_("For example report.conflict-local-2026-10-10-1.odt"))
         combo.set_model(Gtk.StringList.new([label for _code, label in languages]))
@@ -2012,11 +1998,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         pair_ids = [pair.id for pair in cfg.pairs]
 
         def work() -> tuple[int, int]:      # a walk of every backup to delete: not on the main loop
-            runs = size = 0
-            for pair_id in pair_ids:
-                n, b = jobs.backups_older_than(paths, pair_id, days)
-                runs, size = runs + n, size + b
-            return runs, size
+            return preferences.expiry(paths, pair_ids, days)
 
         def counted(result, error) -> None:
             if int(row.get_value()) != days:
@@ -2053,48 +2035,15 @@ class PreferencesDialog(Adw.PreferencesDialog):
         dialog.connect("response", chosen)
         dialog.present(parent)
 
-    def _set(self, name: str, value, conditions: bool = False) -> None:
-        setattr(self.engine.cfg, name, value)
-        self.engine.save_config()
-        if conditions:
-            self.engine.conditions_changed()
-
-    def _set_tray(self, enabled: bool) -> None:
-        self._set("tray_icon", enabled)
-        app = getattr(self.engine, "app", None)
-        if app is not None and hasattr(app, "apply_tray"):
-            app.apply_tray()
-
-    def _set_explorer_menu(self, enabled: bool) -> None:
-        self._set("explorer_menu", enabled)
-        app = getattr(self.engine, "app", None)
-        if app is not None and hasattr(app, "register_explorer"):
-            app.register_explorer()         # written, or taken out, at once
-
-    def _set_explorer_status(self, enabled: bool) -> None:
-        self._set("explorer_status", enabled)
-        status = getattr(getattr(self.engine, "app", None), "explorer_status", None)
-        if status is not None:
-            status.update()         # registered and marked, or taken out, at once
-
-    def _set_files(self, enabled: bool) -> None:
+    def _set(self, name: str, value) -> None:
         try:
-            if enabled:
-                file_managers.install()
-            else:
-                file_managers.uninstall()
-        except OSError as e:
-            self.add_toast(Adw.Toast(title=str(e), timeout=6))
+            preferences.apply(self.engine, name, value)
+        except (OSError, ValueError) as error:
+            self.add_toast(Adw.Toast(title=str(error), timeout=6))
             return
-        self._set("nautilus_integration", enabled)
-        # (no process check: inside the Flatpak the host's file manager is not visible)
-        self.add_toast(Adw.Toast(title=_("Restart the file manager to apply (it keeps running until then)"),
-                                 timeout=8))
-
-    def _set_autostart(self, enabled: bool) -> None:
-        self._set("autostart", enabled)
-        app = getattr(self.engine, "app", None)
-        autostart.apply(enabled, app.get_dbus_connection() if app else None)
+        if name == "nautilus_integration":
+            self.add_toast(Adw.Toast(title=_("Restart the file manager to apply (it keeps running until then)"),
+                                     timeout=8))
 
 
 def toolkit_versions() -> str:

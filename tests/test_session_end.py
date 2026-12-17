@@ -11,6 +11,7 @@ shows that a click on its tray icon brings the window forward with the
 activation token the panel gave for the click: on Wayland (Umbriel) the
 window comes forward only with one."""
 
+import json
 import os
 import select
 import shutil
@@ -125,6 +126,7 @@ class RealSpolaCase(unittest.TestCase):
             env[f"XDG_{name}_HOME"] = str(self.tmp / name.lower())
         (self.tmp / "remote").mkdir()
         config.save(config.Config(autostart=False, tray_icon=True), services.app_paths(env).config_file)
+        self.env = env
         self.app = subprocess.Popen([sys.executable, "-c", CHILD, str(_setup.ROOT / "src"), str(_setup.ROOT)],
                                     env=env, cwd=self.tmp, stdout=subprocess.PIPE, text=True)
         self.addCleanup(self._end, self.app)
@@ -169,6 +171,54 @@ class RealSpolaCase(unittest.TestCase):
         read and not given included."""
         out, _ = process.communicate(timeout=timeout)
         return getattr(process, "unread", b"").decode() + out
+
+
+@unittest.skipUnless(_setup.rclone_binary(), "rclone not installed")
+class RunningCommandsTest(RealSpolaCase):
+    def command(self, *args, succeeds=True):
+        env = dict(self.env, PYTHONPATH=str(_setup.ROOT / "src"), SPOLA_RCLONE=_setup.rclone_binary())
+        proc = subprocess.run([sys.executable, "-m", "spola", *args, "--json"], env=env, cwd=self.tmp,
+                              capture_output=True, timeout=90)
+        self.assertEqual(proc.returncode, 0 if succeeds else 1, (proc.stdout, proc.stderr))
+        return json.loads(proc.stdout)
+
+    def test_library_exclusion_and_repair_in_the_running_app(self):
+        local = self.tmp / "home" / "library"
+        local.mkdir(parents=True)
+        (local / "readme").write_text("first")
+        remote = self.tmp / "remote" / "library"
+        remote.mkdir()
+        self.assertTrue(self.command("status")["live"])
+        pid = self.command("add", str(local), "/library")["id"]
+        code = self.command("preview", pid)["confirm"]
+        self.command("align", pid, "--confirm", code)
+        self.assertEqual((remote / "readme").read_text(), "first")
+        self.wait_for_ok(pid)
+        self.command("exclusions", "library", "add", "- /games/**")
+        self.assertEqual(self.command("status", str(local))["pairs"][0]["status"], "needs_repair")
+        (local / "games").mkdir()
+        (local / "games" / "private").write_text("never upload")
+        code = self.command("preview", pid)["confirm"]
+        (remote / "added").write_text("since the preview")
+        self.command("repair", pid, "--confirm", code, succeeds=False)
+        self.assertFalse((local / "added").exists())
+        plan = self.command("preview", pid)
+        self.assertIn("added", plan["plan"]["download"])
+        self.command("repair", pid, "--confirm", plan["confirm"])
+        self.wait_for_ok(pid)
+        self.assertEqual((local / "added").read_text(), "since the preview")
+        self.assertFalse((remote / "games" / "private").exists())
+        self.command("quit")
+        self.assertEqual(self.app.wait(timeout=30), 0)
+
+    def wait_for_ok(self, pid):
+        end = time.monotonic() + 30
+        while True:
+            state = self.command("status", pid)["pairs"][0]
+            if state["status"] == "ok" and not (state["preview"] or {}).get("running"):
+                return
+            self.assertLess(time.monotonic(), end, state)
+            time.sleep(.2)
 
 
 class SessionEndTest(RealSpolaCase):

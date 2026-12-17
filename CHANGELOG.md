@@ -6,6 +6,15 @@ are still `0.x`, development releases, published as Flatpak updates from
 Spola's repository and, since 0.3.11, as Windows installers. The same notes,
 shorter, are in the app's metainfo, which software centres show.
 
+## [0.3.56] - 2026-12-17
+
+### Added
+- Control Spola from the terminal while the app stays open. Check live status, change exclusions and preferences, resolve conflicts and manage kept copies, shared links and folder access. Use `--json` for scripts. On Windows, run `Spola-cli.exe` next to `Spola.exe`.
+- Review an alignment or a sync stopped by safety checks with `preview`. Pass its single-use code with `--confirm`. Spola checks the plan again and refuses to proceed if it has changed.
+
+### Fixed
+- After exclusions change, Spola remembers that the folder needs a new alignment even after a restart. It no longer offers to resume from an old file list in this case.
+
 ## [0.3.55] - 2026-12-16
 
 ### Fixed
@@ -868,7 +877,8 @@ anything was published.
 - First development version: one or more folder pairs, two-way sync with
   previews and safety stops, tray icon.
 
-[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.55...main
+[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.56...main
+[0.3.56]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.56
 [0.3.55]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.55
 [0.3.54]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.54
 [0.3.53]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.53
