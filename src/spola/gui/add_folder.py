@@ -386,7 +386,7 @@ class KoofrFolderPage(Adw.NavigationPage):
 
             def done(_result, error):
                 if error:
-                    self.dialog.toasts.add_toast(Adw.Toast(title=str(error), timeout=6))
+                    self.dialog.toasts.add_toast(Adw.Toast(title=escape(str(error)), timeout=6))    # (a toast reads markup)
                     return
                 self.load()
                 self.dialog.nav.push(KoofrFolderPage(self.dialog, join(self.path, name)))

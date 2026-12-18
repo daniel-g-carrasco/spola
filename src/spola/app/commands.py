@@ -17,7 +17,7 @@ from spola.data import atomic, listings
 from spola.i18n import _
 from . import account, config, conflicts, jobs, migrate, preferences, preflight, report, trash, versions
 from . import explorer, koofr_api, remote_folders, sharing
-from .command_errors import CommandError, failure
+from .command_errors import CommandError, failure, stale_confirmation, unavailable_action
 from .engine import PREVIEW_TTL_S, Status
 from .rclone import Mode, Result, default_excluded
 from .runner import newest_log
@@ -78,7 +78,7 @@ def receipt(paths, key, details, confirm):
             return None
     except (ValueError, TypeError, FileNotFoundError):
         pass
-    raise CommandError(_("This confirmation is invalid or the plan changed. Request a new preview."))
+    raise stale_confirmation()
 
 
 def exclusions(engine, pair, args):
@@ -238,7 +238,7 @@ class Command:
         elif c == "check-updates":
             from spola import WINDOWS
             if not WINDOWS or not getattr(e, "app", None):
-                raise CommandError(_("This action is unavailable on this system."))
+                raise CommandError(unavailable_action())
             e.app.check_updates(manual=True, reply=self.finish, install=a.install)
         elif c == "diagnostics":
             head, ids = report.summary(e), [p.id for p in cfg.pairs]
@@ -509,7 +509,7 @@ class Command:
             if not app:
                 raise CommandError(_("Start Spola first with spola --background."))
             if not version:
-                raise CommandError(_("This action is unavailable on this system."))
+                raise CommandError(unavailable_action())
             app.show_kept_copy(version)
             return self.finish(accepted=True)
         items = index.deleted_under(a.path or "") if a.deleted else index.of(a.path) if a.path else found
@@ -592,4 +592,4 @@ def share(session, client, path, args):
         if action == "update" and member:
             client.update_member(access, member.id, perms)
             return dict(updated=member.id)
-    raise CommandError(_("This action is unavailable on this system."))
+    raise CommandError(unavailable_action())

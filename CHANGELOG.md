@@ -6,6 +6,25 @@ are still `0.x`, development releases, published as Flatpak updates from
 Spola's repository and, since 0.3.11, as Windows installers. The same notes,
 shorter, are in the app's metainfo, which software centres show.
 
+## [Unreleased]
+
+## [0.3.58] - 2026-12-19
+
+### Fixed
+- The folders a sync cannot read are listed one per row. Each row has a button to open its parent folder, and "Copy Paths" confirms the copy and keeps the list open.
+- When you shorten how long backups are kept, Preferences says whether the kept copies changed in the meantime or could not be read. The message appears in Preferences itself.
+- Spola tells you with a notification when it cannot start because a command is still working on its profile, or because the settings folder cannot be reserved. It used to quit silently.
+- When Koofr no longer accepts the saved app password, the sign-in page names the account and asks only for a new app password.
+- Spola reports a file manager that cannot be opened instead of ignoring it.
+- An incomplete preview has a single "Try Again" action.
+
+### Changed
+- You can open the error log from the main menu. Handled errors now record the operation and error type without the exception text.
+- On Windows, Preferences fits the available screen space and Spola blocks installation while a sync is running.
+- A switch in Preferences returns to its effective value if a change fails.
+- While a preview is prepared, a folder's page shows the spinner and the count without a second progress bar.
+- On Windows, Spola checks an update's declared size and the free disk space before downloading it.
+
 ## [0.3.57] - 2026-12-17
 
 ### Fixed
@@ -888,7 +907,8 @@ anything was published.
 - First development version: one or more folder pairs, two-way sync with
   previews and safety stops, tray icon.
 
-[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.57...main
+[Unreleased]: https://github.com/daniel-g-carrasco/spola/compare/v0.3.58...main
+[0.3.58]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.58
 [0.3.57]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.57
 [0.3.56]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.56
 [0.3.55]: https://github.com/daniel-g-carrasco/spola/releases/tag/v0.3.55

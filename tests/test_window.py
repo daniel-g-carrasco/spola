@@ -42,8 +42,9 @@ from spola.app.engine import Engine, Status  # noqa: E402
 from spola.app.rclone import Mode, Plan  # noqa: E402
 from spola.app.storage import Paths  # noqa: E402
 from spola import WINDOWS  # noqa: E402
-from spola.gui import plan_tree, window as window_mod  # noqa: E402
+from spola.gui import plan_tree, ui, window as window_mod  # noqa: E402
 from spola.gui.conflicts_dialog import ConflictsDialog, ResolveAllDialog  # noqa: E402
+from spola.gui.path_list import PathListDialog  # noqa: E402
 from spola.gui.preview_dialog import PreviewDialog  # noqa: E402
 from spola.gui.rename_dialog import RenameDialog  # noqa: E402
 from spola.gui.verify_dialog import VerifyDialog  # noqa: E402
@@ -165,6 +166,8 @@ class WindowCase(unittest.TestCase):
             dialog.connect("closed", lambda d: self.opened.remove(d) if d in self.opened else None)
             real_present(dialog, parent)
         self.enterContext(mock.patch.object(Adw.Dialog, "present", present))
+        # never the real clipboard: a test must not replace what the user copied
+        self.clipboard = self.enterContext(mock.patch.object(ui, "clipboard")).return_value
         self.window = MainWindow(None, self.engine)
         self.addCleanup(self._close)
 
@@ -246,8 +249,19 @@ class MainWindowTest(WindowCase):
         self.assertEqual(self.window.email.get_text(), "dev")
         self.assertFalse(self.window.email.get_editable())
         self.assertTrue(self.window.login_error.get_visible())
-        self.assertIn("app password", self.window.login_error.get_text())
+        # the account is fixed, so the words name it and ask for what can be
+        # changed: the password, never "the e-mail or the password"
+        said = self.window.login_error.get_text()
+        self.assertIn("app password saved for dev", said)
+        self.assertNotIn("e-mail", said)
         self.assertEqual(self.engine.cfg.pairs, [self.pair])
+        # what a new attempt says is not covered by the first words again
+        self.window._login_failed("Koofr did not answer in time.")
+        self.window.show_page()
+        self.window.review("p1")
+        self.assertEqual(self.window.login_error.get_text(), "Koofr did not answer in time.")
+        self.assertFalse(self.window.email.get_editable())
+        self.assertEqual(self.engine.cfg.user, "dev")       # no other account by the way
         self.engine.set_credentials(Credentials("dev", "new"))
         self.window.show_page()
         self.assertEqual(self.window.stack.get_visible_child_name(), "list")
@@ -338,7 +352,12 @@ class PreviewDialogTest(WindowCase):
         self.assertEqual(self.window.banner.widget.get_button_label(), "Show")
         page = self.window.nav.get_visible_page()
         self.assertEqual(page.action_button.get_label(), "Show Preview")
-        self.assertTrue(page.progress_row.get_visible())
+        # in the background the preview stays in view: the spinner, its
+        # words and how far it is; no bar pulsing beside them
+        self.assertIs(page.icon.get_visible_child(), page.icon.spinner)
+        self.assertEqual(page.status_row.get_title(), "Preparing preview…")
+        self.assertIn("Nothing is changed while the preview runs.", page.status_row.get_subtitle())
+        self.assertFalse(page.progress_row.get_visible())
         self.assertNotIn("previous problem", page.status_row.get_subtitle())
         page.action_button.emit("clicked")
         self.assertIs(self.rt.preview, kept)
@@ -356,6 +375,18 @@ class PreviewDialogTest(WindowCase):
             self.assertIn("Show Folders", titles(dialog.page, Adw.ButtonRow))
             self.assertNotIn("is ready", self.window.banner.widget.get_title())
             self.assertEqual(list(self.remote.iterdir()), [])
+            # one way to try again, also once the preview is old: it has
+            # nothing to confirm, so nothing "changed since" to refresh
+            self.assertEqual([t for t in titles(dialog.page, Adw.ButtonRow) if t in ("Refresh", "Try Again")],
+                             ["Try Again"])
+            self.engine.invalidate_preview("p1")
+            dialog._check_current()
+            self.assertIsNone(dialog.outdated_group)
+            # the folders, over the preview that found them
+            row_titled(dialog.page, "Show Folders", Adw.ButtonRow).emit("activated")
+            listing = self.dialog(PathListDialog)
+            self.assertEqual(listing.paths, [str(self.local / "a&b"), str(self.local / "b")])
+            listing.force_close()
 
     def test_every_kind_of_change_has_its_icon(self):
         kinds = {section.kind for section in plan_text.sections(Plan())}
@@ -423,11 +454,19 @@ class PairPageTest(WindowCase):
         page = self.page()
         self.assertEqual(page.action_button.get_label(), "Show Folders")
         self.assertTrue(page.sync_button.get_visible())
+        self.assertEqual(page.sync_button.get_tooltip_text(), "Try Again")
         page.action_button.emit("clicked")
-        question = self.dialog(Adw.AlertDialog)
-        text = next(w for w in descendants(question.get_extra_child()) if isinstance(w, Gtk.TextView))
-        self.assertIn(str(self.local / "sub/a&b"), text.get_buffer().props.text)
-        question.force_close()
+        listing = self.dialog(PathListDialog)
+        self.assertEqual(listing.get_title(), "Folders Without Read Access")
+        blocked = [str(self.local / "sub" / "a&b"), str(self.local / "sub" / "file name")]
+        self.assertEqual(listing.paths, blocked)
+        self.assertEqual([row.get_title() for row in listing.rows],
+                         [ui.escape(ui.display_path(path)) for path in blocked])
+        # copied whole, said in the dialog, which stays open
+        listing.copy_row.emit("activated")
+        self.clipboard.set.assert_called_once_with("\n".join(blocked))
+        self.assertIs(self.open_dialog(), listing)
+        listing.force_close()
         with mock.patch.object(self.window, "sync_now") as now:
             page.sync_button.emit("clicked")
             now.assert_called_once_with("p1")

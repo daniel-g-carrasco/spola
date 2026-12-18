@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from spola import WINDOWS
 from spola.i18n import _
-from .command_errors import CommandError
+from .command_errors import CommandError, stale_confirmation
 from . import autostart, conflicts, file_managers
 
 
@@ -66,9 +66,14 @@ def conflict_choices(*, pair):
     return [(code, names[code]) for code in (PAIR if pair else GENERAL)["conflict_rule"].choices]
 
 
+def current(cfg, name, pair=None):
+    """What is in force. Desktop integration can change outside the app."""
+    spec = (PAIR if pair else GENERAL)[name]
+    return file_managers.installed() if spec.effect == "files" else getattr(pair or cfg, name)
+
+
 def values(cfg, pair=None):
-    return {name: file_managers.installed() if spec.effect == "files" else getattr(pair or cfg, name)
-            for name, spec in (PAIR if pair else GENERAL).items()}
+    return {name: current(cfg, name, pair) for name in (PAIR if pair else GENERAL)}
 
 
 def shorten_retention(engine, plan):
@@ -84,7 +89,7 @@ def apply(engine, name, value, pair=None, *, reviewed=None):
     if name == "backup_days" and (reviewed is not None or value < engine.cfg.backup_days):
         if (reviewed is None or reviewed.previous != engine.cfg.backup_days
                 or reviewed.days != value or value >= reviewed.previous):
-            raise CommandError(_("This confirmation is invalid or the plan changed. Request a new preview."))
+            raise stale_confirmation()
     if effect == "pause":
         if pair:
             engine.set_paused(pair.id, value)
@@ -96,8 +101,15 @@ def apply(engine, name, value, pair=None, *, reviewed=None):
         return
     if effect == "files":
         (file_managers.install if value else file_managers.uninstall)()
-    setattr(pair or engine.cfg, name, value)
+    target = pair or engine.cfg
+    previous = getattr(target, name)
+    setattr(target, name, value)
     engine.save_config()
+    if isinstance(value, bool) and engine.save_error:
+        # Keep a failed change out of the next save. Do not start its
+        # dependent service. For file managers current() reads the disk.
+        setattr(target, name, previous)
+        raise CommandError(engine.save_error)
     if name == "backup_days" and reviewed is not None:
         if engine.save_error:
             engine.cfg.backup_days = reviewed.previous

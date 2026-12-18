@@ -85,6 +85,10 @@ class ImportDialogTest(unittest.TestCase):
     def test_the_chosen_folders_are_added(self):
         self.state = State(running=False, at_login=False)
         dialog = self.dialog()
+        parent = Adw.Window()
+        self.addCleanup(parent.destroy)
+        dialog.present(parent)
+        self.assertIs(parent.get_visible_dialog(), dialog)
         dialog._to_folders()
         checks = {Path(c.local).name: check for check, c in dialog.checks}
         self.assertTrue(checks["work"].get_active())
@@ -92,6 +96,7 @@ class ImportDialogTest(unittest.TestCase):
         checks["work"].set_active(False)
         self.assertTrue(dialog.import_button.get_sensitive())
         dialog._import()
+        self.assertIsNone(parent.get_visible_dialog())
         self.assertEqual([(Path(local).name, remote, paused) for local, remote, paused in self.added],
                          [("photos", "/photos", True)])
         self.assertEqual(len(self.toasts), 1)

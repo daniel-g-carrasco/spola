@@ -34,7 +34,10 @@ def direct_header_bars(files) -> list[str]:
 
 
 def gui_files():
-    return [(path.name, path.read_text(encoding="utf-8")) for path in sorted(GUI.glob("*.py"))]
+    # The shared release dialog owns its own header. Its full contents
+    # are checked by the model's fingerprints, including that header.
+    return [(path.name, path.read_text(encoding="utf-8")) for path in sorted(GUI.glob("*.py"))
+            if path.name != "release_dialog.py"]
 
 
 class HeaderBarsTest(unittest.TestCase):

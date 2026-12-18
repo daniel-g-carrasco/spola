@@ -82,6 +82,18 @@ class FocusTest(unittest.TestCase):
         self.assertIs(dialog.get_focus(), dialog.action)
         self.assertIs(dialog.get_default_widget(), dialog.action)
 
+    def test_terminal_install_uses_the_button_and_cannot_start_a_second_download(self):
+        from unittest import mock
+        release = updates.Release("99.0.0", "https://example/release", "", [])
+        with mock.patch.object(updates, "distribution_channel", return_value="installed"), \
+                mock.patch.object(updates, "installer_of", return_value=mock.Mock(size=123)), \
+                mock.patch("spola.gui.update_dialog.run_in_thread") as worker:
+            dialog = UpdateDialog(release)
+            self.assertTrue(dialog.request_install())
+            self.assertFalse(dialog.request_install())
+            worker.assert_called_once()
+            self.assertTrue(dialog.progress_group.get_visible())
+
     def test_later_as_the_download_ends_starts_nothing(self):
         from pathlib import Path
         from unittest import mock

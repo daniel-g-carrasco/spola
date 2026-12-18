@@ -153,6 +153,16 @@ class DownloadTest(unittest.TestCase):
         self.assertFalse(dest.exists())
         self.assertFalse(dest.with_name("got.exe.part").exists())
 
+    def test_local_ceiling_precedes_network_and_disk_writes(self):
+        with mock.patch.object(updates, "INSTALLER_MAX_BYTES", len(PAYLOAD) - 1):
+            with mock.patch.object(updates, "_get") as request:
+                self.refused(self.asset())
+                self.refused(self.asset(size=-1))
+                request.assert_not_called()
+            self.refused(self.asset(size=0))
+        with mock.patch.object(updates.shutil, "disk_usage", return_value=mock.Mock(free=0)):
+            self.refused(self.asset())
+
     def test_download_checked_against_its_sha256_and_signature(self):
         seen = []
         dest = updates.download(SIGNED, self.asset(), self.tmp / "got.exe", lambda done, total: seen.append((done, total)))

@@ -16,9 +16,11 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from spola import WINDOWS  # noqa: E402
+from . import style_values as style  # noqa: E402
+from .input_style import align_number  # noqa: E402
 from spola.app import plan_text, sharing  # noqa: E402
 from spola.i18n import _, ngettext  # noqa: E402
-from .ui import escape, header_bar, run_in_thread  # noqa: E402
+from .ui import copy_text, escape, header_bar, run_in_thread  # noqa: E402
 
 
 def _button(label, callback, *, suggested=False, destructive=False):
@@ -74,7 +76,7 @@ class PermissionEditor(Gtk.Box):
     """Presets for ordinary sharing; individual grants remain available."""
 
     def __init__(self, is_dir, permissions=None):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=style.SPACE_L)
         self.original = dict({"READ": True} if permissions is None else permissions)
         self.is_dir = is_dir
         self.group = Adw.PreferencesGroup(description=(
@@ -430,8 +432,7 @@ class SharingDialog(Adw.Dialog):
                                        ("\u2022" * 8 if self.password_text else _("Set, not shown by Koofr")))
 
     def _copy_text(self, text):
-        self.window.get_clipboard().set(text)
-        self.toasts.add_toast(Adw.Toast(title=_("Copied")))
+        copy_text(text, self.toasts)
 
     def _copy_link(self):
         if not self._busy and self._current_account() and self.snapshot and self.snapshot.link and self.snapshot.link.active:
@@ -521,13 +522,14 @@ class LinkSettingsDialog(_EditorDialog):
                                            _("In one week"), _("Choose date and time"), _("Never")])
         group.add(self.expiry)
         initial = dt.datetime.fromtimestamp(link.valid_to / 1000) if link.valid_to else dt.datetime.now() + dt.timedelta(days=7)
-        self.date_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, visible=False, margin_top=12)
+        self.date_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=style.SPACE_M, visible=False,
+                                margin_top=style.SPACE_L)
         self.calendar = Gtk.Calendar(halign=Gtk.Align.CENTER)
         self.calendar.select_day(GLib.DateTime.new_local(initial.year, initial.month, initial.day, 12, 0, 0))
         self.date_box.append(self.calendar)
         time_row = Adw.ActionRow(title=_("Time"))
-        self.hour = Gtk.SpinButton.new_with_range(0, 23, 1)
-        self.minute = Gtk.SpinButton.new_with_range(0, 59, 1)
+        self.hour = align_number(Gtk.SpinButton.new_with_range(0, 23, 1))
+        self.minute = align_number(Gtk.SpinButton.new_with_range(0, 59, 1))
         for spinner, value, label in ((self.hour, initial.hour, _("Hour")), (self.minute, initial.minute, _("Minute"))):
             spinner.set_value(value)
             spinner.set_numeric(True)

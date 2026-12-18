@@ -368,7 +368,7 @@ class TrashService:
             try:
                 found = versions_mod.scan(paths, pair)
             except Exception as e:      # said; the old index stays
-                complain(f"reading the kept copies of {pair.name}", e)
+                complain("reading a folder's kept copies", e)
                 return
             GLib.idle_add(done, found)
 
@@ -448,7 +448,7 @@ class TrashService:
             try:
                 versions_mod.record_run(paths, pair, run, deleted, realigned)
             except Exception as e:
-                complain(f"writing the manifest of {pair.name}", e)
+                complain("writing a folder's manifest", e)
             GLib.idle_add(lambda: self.refresh_versions(pair.id) and False)
         threading.Thread(target=work, name=f"manifest-{pair.id}", daemon=True).start()
 
@@ -476,7 +476,7 @@ class TrashService:
             try:
                 jobs.remove_stale_partials(pair, jobs.excluded_for(self.paths, pair))
             except Exception as e:      # said; tried again tomorrow
-                complain(f"removing rclone's leftovers in {pair.name}", e)
+                complain("removing rclone's leftovers in a folder", e)
         return True
 
     # -- a side with nothing left (its ways back: the trash, an upload) -------------------

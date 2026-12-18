@@ -11,7 +11,7 @@ minisign = _setup.shared("app.minisign")
 
 # keys of the tests' own (minisign -G -W), never an app's
 PUBLIC_KEY = "RWQMccIhoxFpIpjmBF7VA4pGfyWT1iCQXrPPfL3OC0gerwz8+Pa1hCr5"
-OTHER_KEY = "RWTSzTYlR1v714B5c6HETr9ngR+4foxB5690jJ42YOErEOJ+m4XSOQlQ"
+UNRELATED_PUBLIC_KEY = "RWTSzTYlR1v714B5c6HETr9ngR+4foxB5690jJ42YOErEOJ+m4XSOQlQ"
 PAYLOAD = b"installer" * 1000
 # minisign -S -m payload -t "timestamp:1792398099 file:my-app-setup-v9-windows-x64.exe hashed" (and v8)
 SIGNED_V9 = (
@@ -73,7 +73,7 @@ class MinisignTest(unittest.TestCase):
             minisign.verify(digest_of(PAYLOAD), "\n".join(lines), PUBLIC_KEY)
         # another key: not the one that signed it
         with self.assertRaisesRegex(minisign.SignatureError, "another key"):
-            minisign.verify(digest_of(PAYLOAD), SIGNED_V9, OTHER_KEY)
+            minisign.verify(digest_of(PAYLOAD), SIGNED_V9, UNRELATED_PUBLIC_KEY)
         # the legacy form, over the whole file
         raw = base64.b64decode(lines[1])
         lines = SIGNED_V9.split("\n")

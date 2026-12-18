@@ -518,7 +518,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
             self.save_error = ""
         except OSError as e:
             self.save_error = _("The settings could not be saved.")
-            complain("saving the settings", OSError(e.errno, type(e).__name__))
+            complain("saving the settings", e)
             self.emit("attention", "", "settings", self.save_error)
 
     # -- pairs -----------------------------------------------------------------
@@ -1389,7 +1389,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
                         try:
                             every = self.koofr_links(creds, cfg.mount_id)
                         except Exception as e:
-                            complain(f"reading the public links for {pair.name}", e)
+                            complain("reading a folder's public links", e)
                             result = (None, None, _("The public links on Koofr could not be checked. "
                                                     "Spola tries again."))
                         else:
@@ -1420,7 +1420,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
             except OSError as e:
                 result = (None, None, str(e))
             except Exception as e:      # said, never a lane taken for good
-                complain(f"preparing a run of {pair.name}", e)
+                complain("preparing a folder's run", e)
                 result = (None, None, f"{type(e).__name__}: {e}")
             GLib.idle_add(self._start_prepared, task, *result, free, busy, changes, damaged, links, denied)
 
@@ -1735,7 +1735,7 @@ class Engine(TrashService, ConflictService, GObject.Object):
                 try:
                     self._handle_outcome(pair, rt, task, outcome)
                 except Exception as e:      # the outcome could not be read: said, and the pair in error
-                    complain(f"reading the outcome of {pair.name}", e)
+                    complain("reading the outcome of a folder's run", e)
                     self._set_status(pair, rt, Status.ERROR, _("The outcome of the sync could not be read: {error}")
                                      .format(error=f"{type(e).__name__}: {e}"))
                 if not task.dry_run and task.links_at_risk and outcome.result is Result.OK:
@@ -1958,17 +1958,14 @@ class Engine(TrashService, ConflictService, GObject.Object):
         asks for the repair) rather than a crash at start."""
         rt.listing_serial += 1
         serial = rt.listing_serial
-        workdir, initialized, name = self.paths.workdir(pair.id), pair.initialized, pair.name
+        workdir, initialized = self.paths.workdir(pair.id), pair.initialized
         pattern = self._conflict_name
 
         def work():
             try:
                 entries = listings.load(workdir, 1) if initialized else None
-            except ValueError as e:
-                complain(f"reading the listing of {name}", e)
-                entries = None
             except Exception as e:      # said, never a state left half set
-                complain(f"reading the listing of {name}", e)
+                complain("reading a folder's listing", e)
                 entries = None
             paths = [e.path for e in entries or []]
             conflicts = [e.path for e in entries or [] if not e.is_dir and pattern.search(e.path)]

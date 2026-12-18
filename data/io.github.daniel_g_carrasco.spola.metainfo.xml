@@ -114,6 +114,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.58" date="2026-12-19" type="development">
+      <description>
+        <p>Inspect unreadable folders one by one, open their parent folders or copy all paths. Spola explains backup changes in Preferences, shows background preview progress and waits for sync to finish before installing Windows updates.</p>
+      </description>
+    </release>
     <release version="0.3.57" date="2026-12-17" type="development">
       <description>
         <p>Spola includes rclone 1.76.1, discards late sharing replies after an account switch, checks which backups you reviewed and protects command error details.</p>

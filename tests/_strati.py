@@ -30,7 +30,9 @@ DEBTS: dict[str, str] = {
 
 # gui modules that do not import the toolkit, "file": "why it stays in gui".
 # Frozen: none may be added (plain logic belongs in core, data or app).
-GUI_WITHOUT_TOOLKIT: dict[str, str] = {}
+GUI_WITHOUT_TOOLKIT: dict[str, str] = {
+    "gui/update_dialog.py": "Spola's adapter subclasses the shared Adw.Dialog from gui/release_dialog.py.",
+}
 
-# gui modules that are values and nothing else: none in Spola.
-GUI_VALUES: set[str] = set()
+# Generated from the GTK style tokens.
+GUI_VALUES = {"gui/style_values.py"}

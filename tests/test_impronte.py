@@ -96,6 +96,8 @@ def manifest_problems(root: Path) -> list[str]:
     out = []
     for name, manifest in manifests(root).items():
         for item in manifest.get("files", []):
+            if item.get("baseline_version") != manifest.get("upstream_version"):
+                out.append(f"{item['target']}: inconsistent source revision in impronte/{name}")
             extra = sorted(set(item) - ROW_KEYS)
             if extra:
                 out.append(f"{item['target']}: {', '.join(extra)} written by hand in impronte/{name}. Bring the change "
@@ -180,6 +182,14 @@ class TheCheckItself(unittest.TestCase):
         if local is not None:
             (root / "impronte" / LOCAL).write_text(json.dumps(local), encoding="utf-8")
         return root
+
+    def test_matching_hashes_do_not_excuse_a_mixed_source(self):
+        root = self.app({"a": b"x"}, {"a": b"x"})
+        path = root / "impronte/comune.json"
+        manifest = json.loads(path.read_text())
+        manifest["upstream_version"] = "new"
+        path.write_text(json.dumps(manifest))
+        self.assertIn("inconsistent source revision", manifest_problems(root)[0])
 
     def test_a_clean_app_passes_and_line_ends_do_not_count(self):
         text = b"from . import minisign\nfrom ..i18n import _\n"
