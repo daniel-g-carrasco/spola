@@ -107,7 +107,13 @@ class Commands(unittest.TestCase):
             self.assertEqual(response["error_code"], "command_failed")
             self.assertNotIn(marker, str(response))
         self.assertNotIn(marker, str(failed))
-        self.assertIn("command_failed", log.getvalue())
+        # the log has the label and the kind of each failure, straight from
+        # complain: no text of the error, no traceback, nothing of the request
+        said = log.getvalue().splitlines()
+        for kind in ("ValueError", "RuntimeError", "OSError", "Exception"):
+            self.assertIn(f"spola: command_failed: {kind}", said)
+        self.assertIn("spola: saving the settings: OSError", said)
+        self.assertNotIn("Traceback", log.getvalue())
         self.assertNotIn(marker, log.getvalue())
         invalid = self.invoke("settings", "pause_on_metered", "42", error=True)
         self.assertIn("true, false", invalid["error"])

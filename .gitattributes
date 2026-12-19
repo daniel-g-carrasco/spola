@@ -1,0 +1,6 @@
+# Files executed or validated on Linux need LF in every checkout.
+*.sh text eol=lf
+bin/* text eol=lf
+*.desktop text eol=lf
+# the MSYS2 public keyring, byte for byte as in msys2-keyring (pinned in msys2-keyring.json)
+build-aux/windows/msys2-keyring/** -text

@@ -20,7 +20,7 @@ if _setup.WINDOWS:
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gio, GLib, Gtk
 
-    from spola.gui import winquirks
+    from spola.gui import secondaries, winquirks
 
 SW_MAXIMIZE, SW_RESTORE = 3, 9
 TITLE = "spola-winquirks-test"
@@ -228,18 +228,27 @@ class DialogWindowTest(unittest.TestCase):
         self.assertFalse(header.get_show_title())                           # and the title
         self.assert_centred(hwnd)
 
+    def test_a_dismissed_editor_releases_the_input_field(self):
+        field = Gtk.Entry()
+        dialog = Adw.Dialog(title="Edit", child=field)
+        dialog.set_focus(field)
+        root, _handle = self.shown(dialog)
+        self.assertIsNotNone(root.get_focus())
+        root.set_visible(False)
+        self.assertTrue(spin_until(lambda: root.get_focus() is None))
+
     def test_the_title_is_said_once(self):
         named = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="Share", subtitle="report.pdf"))
-        winquirks.title_once(named, "Share")
+        secondaries.title_once(named, "Share", Adw)
         self.assertEqual((named.get_title_widget().get_title(), named.get_title_widget().get_subtitle()),
                          ("report.pdf", ""))
         other = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="Projects", subtitle="Documents"))
-        winquirks.title_once(other, "Share")
+        secondaries.title_once(other, "Share", Adw)
         self.assertEqual(other.get_title_widget().get_title(), "Projects")
         page = Adw.NavigationPage(title="Advanced")
         inside = Adw.HeaderBar()
         page.set_child(inside)
-        winquirks.title_once(inside, "Preferences")
+        secondaries.title_once(inside, "Preferences", Adw)
         self.assertTrue(inside.get_show_title())                # a page's own title stays
 
     def test_an_alert_keeps_its_frame_and_is_centred(self):
@@ -264,10 +273,10 @@ class DialogWindowTest(unittest.TestCase):
 
     def test_the_middle_stays_on_the_screen(self):
         area = (0, 0, 1920, 1040)
-        self.assertEqual(winquirks.centred((400, 300), (100, 100, 1100, 900), area), (400, 350))
-        self.assertEqual(winquirks.centred((400, 300), (-300, -200, 100, 100), area), (0, 0))        # parent off the edge
-        self.assertEqual(winquirks.centred((400, 300), (1800, 900, 2400, 1300), area), (1520, 740))
-        self.assertEqual(winquirks.centred((400, 1200), (100, 100, 1100, 900), area), (400, 0))      # taller than the screen: its top
+        self.assertEqual(secondaries.centred((400, 300), (100, 100, 1100, 900), area), (400, 350))
+        self.assertEqual(secondaries.centred((400, 300), (-300, -200, 100, 100), area), (0, 0))        # parent off the edge
+        self.assertEqual(secondaries.centred((400, 300), (1800, 900, 2400, 1300), area), (1520, 740))
+        self.assertEqual(secondaries.centred((400, 1200), (100, 100, 1100, 900), area), (400, 0))      # taller than the screen: its top
 
 
 if __name__ == "__main__":

@@ -13,6 +13,40 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#, python-brace-format
+msgid "About {app}"
+msgstr "Informazioni su {app}"
+
+#, python-brace-format
+msgid "At start-up and when the window is opened again, at most every {hours} hours, from the project's releases on GitHub; nothing about you or your files is sent"
+msgstr "All’avvio e quando riapri la finestra, al massimo ogni {hours} ore. Spola controlla le versioni pubblicate su GitHub senza inviare dati su di te o sui tuoi file"
+
+msgid "Check for updates automatically"
+msgstr "Controlla automaticamente gli aggiornamenti"
+
+msgid "Finish the current work before installing the update."
+msgstr "Termina il lavoro in corso prima di installare l’aggiornamento."
+
+msgid "Measuring the space taken by the app's files…"
+msgstr "Misura dello spazio occupato dai file dell'app…"
+
+msgid "No errors have been recorded."
+msgstr "Nessun errore registrato."
+
+msgid "Open the Error Log"
+msgstr "Apri il registro degli errori"
+
+msgid "Updates"
+msgstr "Aggiornamenti"
+
+#, python-brace-format
+msgid "{app} closes while the new version is installed, and opens again."
+msgstr "{app} si chiude mentre la nuova versione viene installata, e si riapre."
+
+#, python-brace-format
+msgid "{app} {version} is available"
+msgstr "È disponibile {app} {version}"
+
 #: extensions/spola-files.py:381 src/spola/app/file_managers.py:61
 msgid "Sync Now with Koofr"
 msgstr "Sincronizza ora con Koofr"
@@ -1519,11 +1553,6 @@ msgstr "Il controllo degli aggiornamenti non è riuscito: {error}"
 msgid "Spola {version} is up to date"
 msgstr "Spola {version} è aggiornato"
 
-#: src/spola/gui/application.py:332 src/spola/gui/window.py:134
-#, python-brace-format
-msgid "Spola {version} is available"
-msgstr "È disponibile Spola {version}"
-
 #: src/spola/gui/application.py:333
 msgid "Click to see what is new and update."
 msgstr "Clicca per vedere le novità e aggiornare."
@@ -2678,14 +2707,6 @@ msgstr "Hai la versione {version}."
 msgid "The download is {size} MB."
 msgstr "Il download è di {size} MB."
 
-#: src/spola/gui/update_dialog.py:58
-msgid ""
-"Spola closes while the new version is installed, its syncs stopped properly, "
-"and opens again."
-msgstr ""
-"Spola si chiude mentre si installa la nuova versione, con le "
-"sincronizzazioni fermate in modo ordinato, e poi si riapre."
-
 #: src/spola/gui/update_dialog.py:61
 #, python-brace-format
 msgid "{app} {version} Is Available"
@@ -2815,10 +2836,6 @@ msgstr "Preferenze"
 #: src/spola/gui/window.py:243
 msgid "Check for Updates…"
 msgstr "Controlla gli aggiornamenti…"
-
-#: src/spola/gui/window.py:244
-msgid "About Spola"
-msgstr "Informazioni su Spola"
 
 #: src/spola/gui/window.py:248
 msgid "Main Menu"
@@ -3864,10 +3881,6 @@ msgstr "In background, con la sola icona nel tray"
 msgid "Check for updates"
 msgstr "Controlla gli aggiornamenti"
 
-#: src/spola/gui/window.py:1863
-msgid "Every 4 hours at most, from Spola's releases"
-msgstr "Al massimo ogni 4 ore, tra le versioni pubblicate di Spola"
-
 #: src/spola/gui/window.py:1869
 msgid "File Manager"
 msgstr "Gestore di file"
@@ -4021,10 +4034,6 @@ msgstr "{problem}. Prossimo controllo alle {time}."
 msgid "A new alignment compares both sides from scratch. Deleted files may return. Review the preview before confirming."
 msgstr "Un nuovo allineamento confronta di nuovo i due lati. I file eliminati possono ricomparire. Controlla l’anteprima prima di confermare."
 
-#: src/spola/gui/window.py:1101
-msgid "Check Again Now"
-msgstr "Ricontrolla ora"
-
 #: src/spola/gui/window.py:490
 msgid "Check the permissions on this computer. No folders have been excluded."
 msgstr "Controlla i permessi su questo computer. Nessuna cartella è stata esclusa."
@@ -4037,8 +4046,7 @@ msgstr "Chiudi"
 msgid "Copy Paths"
 msgstr "Copia percorsi"
 
-#: src/spola/gui/window.py:489
-msgid "Folders without read access"
+msgid "Folders Without Read Access"
 msgstr "Cartelle senza permesso di lettura"
 
 #: src/spola/gui/window.py:498
@@ -4220,3 +4228,24 @@ msgstr "Spola è chiusa"
 
 msgid "With no command, open the window. Use --background to start in the tray."
 msgstr "Senza comandi si apre la finestra. Usa --background per avviare Spola nella barra delle applicazioni."
+
+msgid "Koofr no longer accepts the app password saved for {user}. Enter a new app password for this account."
+msgstr "Koofr non accetta più la password per applicazioni salvata per {user}. Inserisci una nuova password per applicazioni di questo account."
+
+msgid "Spola is already working on this profile, from a terminal or in another session. Start it again when that has finished."
+msgstr "Spola sta già lavorando su questo profilo, da un terminale o in un’altra sessione. Avviala di nuovo quando ha finito."
+
+msgid "Spola could not start: its settings folder cannot be reserved. Check the folder's permissions and the free space, then start Spola again."
+msgstr "Impossibile avviare Spola: la cartella delle impostazioni non può essere riservata. Controlla i permessi della cartella e lo spazio libero, poi avvia di nuovo Spola."
+
+msgid "The file or folder could not be opened: {error}"
+msgstr "Impossibile aprire il file o la cartella: {error}"
+
+msgid "The desktop did not confirm the operation."
+msgstr "Il sistema non ha confermato l’operazione."
+
+msgid "The kept copies could not be read. Nothing was deleted: try again."
+msgstr "Impossibile leggere le copie conservate. Non è stato eliminato nulla: riprova."
+
+msgid "The kept copies or their days changed in the meantime. Nothing was deleted: choose the days again."
+msgstr "Le copie conservate o i giorni di conservazione sono cambiati nel frattempo. Non è stato eliminato nulla: scegli di nuovo i giorni."

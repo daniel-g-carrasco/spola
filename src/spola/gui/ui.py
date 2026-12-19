@@ -1,5 +1,6 @@
 """What the window, its pages and dialogs share: status names and icons,
-the one-line status of a pair, paths shown the GNOME way, threads."""
+the one-line status of a pair, paths shown the GNOME way, threads, a file
+shown in the file manager, a text copied."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from spola import APP_ID, WINDOWS  # noqa: E402
 from spola.app import conflicts, koofr_api  # noqa: E402
@@ -19,6 +20,7 @@ from spola.core import places  # noqa: E402
 from spola.app.pair_status import status_text  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.i18n import _, count, ngettext  # noqa: E402
+from spola.app.log import complain  # noqa: E402
 from spola.app.paths import nearest_folder  # noqa: E402
 from spola.core.progress import progress_fraction, progress_text, time_left  # noqa: E402,F401 (used by the window and the tray)
 from spola.app.rclone import Result, describe  # noqa: E402
@@ -246,14 +248,83 @@ def place_name(folder: str) -> str:
     return display_path(folder)
 
 
-def reveal(window, path: str) -> None:
+def reveal(window, path: str, tell=None) -> None:
     """Show the file in the file manager, selected (the OpenURI portal's
     OpenDirectory inside the sandbox); a file that is not there any more
-    opens the nearest folder that is."""
-    if os.path.lexists(path):
-        Gtk.FileLauncher.new(Gio.File.new_for_path(path)).open_containing_folder(window, None, None, None)
-        return
-    Gtk.FileLauncher.new(Gio.File.new_for_path(nearest_folder(path))).launch(window, None, None, None)
+    opens the nearest folder that is. What goes wrong is said with `tell`
+    (a dialog's own toast), else in the window."""
+    _desktop_file(window, path, reveal=True, tell=tell)
+
+
+def open_path(window, path: str, tell=None, *, nearest=False) -> None:
+    """The file or folder with the default app."""
+    _desktop_file(window, path, reveal=False, tell=tell, nearest=nearest)
+
+
+def dialog_cancelled(error: GLib.Error) -> bool:
+    return (error.matches(Gtk.DialogError.quark(), Gtk.DialogError.CANCELLED) or
+            error.matches(Gtk.DialogError.quark(), Gtk.DialogError.DISMISSED) or
+            error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED))
+
+
+def _desktop_file(window, path: str, reveal: bool, tell=None, *, nearest=False) -> None:
+    """Validate outside the UI thread, then finish the desktop's async call
+    (the template's gui/ui.py, with `tell` for a dialog over the window).
+
+    Windows' ShellExecute can keep an error dialog open for a missing file;
+    checking first lets the app report the problem itself without a silent wait.
+    """
+    def prepare():
+        native = os.path.abspath(path)
+        if reveal:
+            return (native, True) if os.path.lexists(native) else (nearest_folder(native), False)
+        if nearest and not os.path.isdir(native):
+            return nearest_folder(native), False
+        os.stat(native)
+        return native, False
+
+    def failed(error):
+        if isinstance(error, GLib.Error) and dialog_cancelled(error):
+            return
+        complain("opening a file in the desktop", error)
+        detail = error.message if isinstance(error, GLib.Error) else str(error)
+        (tell or window.toast)(_("The file or folder could not be opened: {error}").format(error=detail))
+
+    def prepared(result, error):
+        if error is not None:
+            failed(error)
+            return
+        native, containing = result
+
+        def done(_launcher, answer, *_data):
+            try:
+                if not finish(answer):
+                    raise OSError(_("The desktop did not confirm the operation."))
+            except (GLib.Error, OSError) as error:
+                failed(error)
+
+        try:
+            launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(native))
+            finish = launcher.open_containing_folder_finish if containing else launcher.launch_finish
+            if containing:
+                launcher.open_containing_folder(window, None, done, None)
+            else:
+                launcher.launch(window, None, done, None)
+        except GLib.Error as error:
+            failed(error)
+    run_in_thread(prepare, prepared)
+
+
+def clipboard() -> Gdk.Clipboard:
+    return Gdk.Display.get_default().get_clipboard()
+
+
+def copy_text(text: str, toasts=None) -> None:
+    """The text in the clipboard, and a word where it was asked (`toasts`:
+    an overlay or a dialog that shows toasts) so that the click has an answer."""
+    clipboard().set(text)
+    if toasts is not None:
+        toasts.add_toast(Adw.Toast(title=_("Copied")))
 
 
 def file_details(copy: conflicts.Copy) -> str:

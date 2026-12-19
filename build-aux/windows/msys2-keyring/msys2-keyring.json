@@ -1,0 +1,10 @@
+{
+  "package": "msys2-keyring-1~20260814-1-any.pkg.tar.zst",
+  "package_url": "https://repo.msys2.org/msys/x86_64/msys2-keyring-1~20260814-1-any.pkg.tar.zst",
+  "package_sha256": "a9a02c41bc14eb0965fb23b7e7d43a1d0eb20d9e70cbfeb193fcbf68bb0dc5d0",
+  "files": {
+    "msys2.gpg": "1257d4ccc536c53333445a618039af4c3ea3f56b96601de9af89151ea529c19a",
+    "msys2-trusted": "a8d39040a7b6cc14bf4394b5d9c838443925c32b00a7d34e8729c972392dca04",
+    "msys2-revoked": "62b67ba0217745c7df189092a70d6b7a5781577f6428a5391dccd897edb5756a"
+  }
+}

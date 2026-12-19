@@ -70,7 +70,7 @@ def snapshot(engine: Engine) -> dict:
         try:
             pairs.append(_pair(engine, pair, rt))
         except Exception as e:      # one folder's trouble must not blank the file
-            complain(f"the status of {pair.name}", e)
+            complain("the status of a folder", e)
     signed_in = engine.creds is not None
     overall = engine.overall() if signed_in else Status.PAUSED
     blocked = "" if signed_in else "not-signed-in"

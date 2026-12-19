@@ -67,7 +67,7 @@ def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, back
                 # a backup that is the file itself (a hard link left by a save that stopped
                 # half way) holds what it must already: Windows refuses to copy a file on itself
                 if backup_ok is not None:
-                    with staged_bytes(backup, path.read_bytes()) as staged:
+                    with staged_bytes(backup, path) as staged:
                         if backup_ok(staged):
                             replace_patiently(staged, backup)
                 elif not (backup.exists() and os.path.samefile(path, backup)):
@@ -85,7 +85,7 @@ def write_json(path: Path, data, keep_backup: bool = True, indent: int = 1, back
 
 
 @contextmanager
-def staged_bytes(path: Path, data: bytes, *, durable: bool = True) -> Iterator[Path]:
+def staged_bytes(path: Path, data: bytes | Path, *, durable: bool = True) -> Iterator[Path]:
     """Yield a temporary file beside path, flushed to the disk unless not
     `durable`, and clean it up on exit."""
     path = Path(path)
@@ -93,7 +93,12 @@ def staged_bytes(path: Path, data: bytes, *, durable: bool = True) -> Iterator[P
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as f:
-            f.write(data)
+            if isinstance(data, Path):
+                # Checking a large project's previous save must not hold another copy in memory.
+                with data.open("rb") as source:
+                    shutil.copyfileobj(source, f)
+            else:
+                f.write(data)
             if durable:
                 f.flush()
                 os.fsync(f.fileno())

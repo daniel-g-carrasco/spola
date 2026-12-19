@@ -488,12 +488,18 @@ def download(project: Project, asset: Asset, dest: Path, progress: Callable[[int
     if not asset.signature_url:
         raise UpdateError(_("the release gives no signature for the installer: not downloaded"))
     part = dest.with_name(dest.name + ".part")
+    if type(asset.size) is not int or not 0 <= asset.size <= INSTALLER_MAX_BYTES:
+        raise UpdateError(_("the file downloaded does not match the release: not started"))
     limit = asset.size or INSTALLER_MAX_BYTES
+    if shutil.disk_usage(dest.parent).free < limit:
+        raise UpdateError(_("download failed ({code})").format(code="ENOSPC"))
     try:
         with _get(project, asset.signature_url, 30) as response:
             signature = response.read(SIGNATURE_MAX_BYTES).decode("utf-8", "replace")
         with _get(project, asset.url, 30) as response, open(part, "wb") as out:
             total = int(response.headers.get("Content-Length") or asset.size or 0)
+            if total < 0 or total > INSTALLER_MAX_BYTES:
+                raise UpdateError(_("the file downloaded does not match the release: not started"))
             done = 0
             while True:
                 if cancelled is not None and cancelled.is_set():

@@ -104,6 +104,28 @@ class BannerTest(unittest.TestCase):
         made.update_banner.emit("button-clicked")
         self.assertEqual(app.dialogs, ["99.0.0"])
 
+    def test_a_banner_clicked_after_a_sync_started_waits_and_reuses_the_dialog(self):
+        app = app_with(FakeWindow(active=True), syncing=True)
+        app._window = mock.Mock()
+        app._quitting = False
+        app._update_dialog = None
+        app._show_update = types.MethodType(application.SpolaApp._show_update, app)
+        with mock.patch("spola.gui.update_dialog.UpdateDialog") as build, \
+                mock.patch.object(application, "present_secondary"):
+            build.return_value.release = RELEASE
+            self.assertIsNone(app._show_update(RELEASE))
+            build.assert_not_called()
+            app.engine.active = None
+            app.sync_finished()
+            self.assertIs(app._show_update(RELEASE), build.return_value)
+            build.assert_called_once()
+            can_install = build.call_args.kwargs["can_install"]
+            self.assertTrue(can_install())
+            app.engine.active = object()  # a sync starts during the download
+            self.assertFalse(can_install())
+            build.return_value.connect.call_args.args[1](build.return_value)
+            self.assertIsNone(app._update_dialog)
+
     def test_asked_for_from_the_menu_the_dialog_at_once(self):
         app = app_with(FakeWindow(active=True))
         check(app, manual=True)

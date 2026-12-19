@@ -199,7 +199,7 @@ def pair_filters(paths: Paths, pair: Pair) -> Filters:
         try:
             text = read_filters(paths, pair)
         except (OSError, UnicodeError) as e:
-            complain(f"reading the exclusions of {pair.name}", e)
+            complain("reading a folder's exclusions", e)
             text = DEFAULT_FILTERS
         known = _filters_read[pair.id] = (stamp, Filters(text))
     return known[1]
@@ -527,7 +527,7 @@ def links_at_risk(pair: Pair, found: News, links, planned=(), remote_md5=None) -
                 if moved and wanted.startswith("md5:") and _md5(os.path.join(pair.local, moved)) == wanted:
                     continue
             except Exception as e:      # the checksum could not be had: the link counts as at risk
-                complain(f"comparing {rel} with Koofr's copy", e)
+                complain("comparing a file with Koofr's copy", e)
         at_risk.append(LinkAtRisk(link.id, rel, is_dir, link.counter,
                                   successor(pair.local, found, rel) if is_dir else ""))
     return sorted(at_risk, key=lambda risk: risk.path)
@@ -555,7 +555,7 @@ def record_moves(paths: Paths, pair: Pair, moves: list[CaseRename]) -> int:
     try:
         return listings.rename(first, second, [(m.old, m.new) for m in moves], [(m.koofr, m.target) for m in moves])
     except (OSError, ValueError) as e:
-        complain(f"writing the folders moved in the listings of {pair.name}", e)
+        complain("writing the folders moved in a folder's listings", e)
         return 0
 
 

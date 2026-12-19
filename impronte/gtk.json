@@ -1,0 +1,190 @@
+{
+  "format": 1,
+  "group": "gtk",
+  "upstream_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee",
+  "mappings": [
+    [
+      "gtk/comune/src/gui/input_style.py",
+      "src/spola/gui/input_style.py"
+    ],
+    [
+      "gtk/comune/src/gui/sizing.py",
+      "src/spola/gui/sizing.py"
+    ],
+    [
+      "gtk/comune/src/gui/secondaries.py",
+      "src/spola/gui/secondaries.py"
+    ],
+    [
+      "gtk/comune/tests/test_secondary_geometry.py",
+      "tests/test_secondary_geometry.py"
+    ],
+    [
+      "gtk/comune/src/gui/release_dialog.py",
+      "src/spola/gui/release_dialog.py"
+    ],
+    [
+      "gtk/comune/src/gui/about_widgets.py",
+      "src/spola/gui/about_widgets.py"
+    ],
+    [
+      "gtk/comune/src/gui/update_widgets.py",
+      "src/spola/gui/update_widgets.py"
+    ],
+    [
+      "gtk/comune/tests/test_release_dialog.py",
+      "tests/test_release_dialog.py"
+    ],
+    [
+      "gtk/comune/tools/check_alignment.py",
+      "tools/check_alignment.py"
+    ],
+    [
+      "gtk/comune/tools/package_inventory.py",
+      "tools/package_inventory.py"
+    ],
+    [
+      "gtk/comune/tests/test_package_inventory.py",
+      "tests/test_package_inventory.py"
+    ],
+    [
+      "gtk/comune/tools/collect_sources.py",
+      "tools/collect_sources.py"
+    ],
+    [
+      "gtk/comune/tests/test_collect_sources.py",
+      "tests/test_collect_sources.py"
+    ],
+    [
+      "gtk/comune/tools/release_gate.py",
+      "tools/release_gate.py"
+    ],
+    [
+      "gtk/comune/tools/downloads.py",
+      "tools/downloads.py"
+    ],
+    [
+      "gtk/comune/tools/windows_source_inputs.py",
+      "tools/windows_source_inputs.py"
+    ],
+    [
+      "gtk/comune/tests/test_release_sources.py",
+      "tests/test_release_sources.py"
+    ],
+    [
+      "gtk/comune/tools/linux_source_inputs.py",
+      "tools/linux_source_inputs.py"
+    ]
+  ],
+  "replacements": [],
+  "files": [
+    {
+      "source": "gtk/comune/src/gui/about_widgets.py",
+      "target": "src/spola/gui/about_widgets.py",
+      "sha256": "fd2e069430a8a2043be0640d7989ddfce9bea6218c7c5083091cfcdf475719a6",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/src/gui/input_style.py",
+      "target": "src/spola/gui/input_style.py",
+      "sha256": "c0bfff1e21164706ccedf8799fa2d8d386167150fad661ada8e6bae4e530d6e1",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/src/gui/release_dialog.py",
+      "target": "src/spola/gui/release_dialog.py",
+      "sha256": "6314806e960c9054bdcb08fba3d00a29f2000fceb1e491feacd454bbaed3a5ca",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/src/gui/secondaries.py",
+      "target": "src/spola/gui/secondaries.py",
+      "sha256": "0bd27e14704ad11a129b260136a96d0e9dd576f4722367f6c1c68e83604898d1",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/src/gui/sizing.py",
+      "target": "src/spola/gui/sizing.py",
+      "sha256": "d0e69f8785bb6fb711838a2388813c80b5ad231664c9c1dce57ac34a01e46e28",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/src/gui/update_widgets.py",
+      "target": "src/spola/gui/update_widgets.py",
+      "sha256": "b12619531d86581896fb05549cf5821324975e90248b5737502b7738199da3f6",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tests/test_collect_sources.py",
+      "target": "tests/test_collect_sources.py",
+      "sha256": "b03aa1a53e79f89f785056f8533a6a49048542b4b02687f17da2b280d24e1706",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tests/test_package_inventory.py",
+      "target": "tests/test_package_inventory.py",
+      "sha256": "b431d323daaa2486f977ed989fd7124a0ee13867d7c0e046c4de019369506ed3",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tests/test_release_dialog.py",
+      "target": "tests/test_release_dialog.py",
+      "sha256": "4226eb9b77b17df9e6deb6c52d87251edc8969d5a9de71b8f85dfdf4cd1c4d14",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tests/test_release_sources.py",
+      "target": "tests/test_release_sources.py",
+      "sha256": "cf3d566892bf4d60191ea4c6212dcdee833e1b2c04a2fb1c34fa7c06c25afd5f",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tests/test_secondary_geometry.py",
+      "target": "tests/test_secondary_geometry.py",
+      "sha256": "ca5148c6b19ac225853ef6f5ee3b019a9f6270f311b8f70c03327aa1392a7d42",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tools/check_alignment.py",
+      "target": "tools/check_alignment.py",
+      "sha256": "ebb77e8d7c2f552de24b70229ada1756b135b47c479f276e0ceaf323894aedfc",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tools/collect_sources.py",
+      "target": "tools/collect_sources.py",
+      "sha256": "337a614d83737732845a8b9479deefa8a4826773b0790b0031e554a5c3441dd4",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tools/downloads.py",
+      "target": "tools/downloads.py",
+      "sha256": "b7fddf34736668c2368f7f4e8b6760475eef600ba33fa943b6c872ce1531a62d",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tools/linux_source_inputs.py",
+      "target": "tools/linux_source_inputs.py",
+      "sha256": "5e57de8762ad89bc96e9e26361c86973ea111ae9248d6f5d37d70fcda63a6376",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tools/package_inventory.py",
+      "target": "tools/package_inventory.py",
+      "sha256": "039ebfb782608c32125c57d3bb1da5a74329b2fd5dc380d41de4e3d9824c093c",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tools/release_gate.py",
+      "target": "tools/release_gate.py",
+      "sha256": "5723f85babc97ba94b0b6f582de8ef887f58ede844b7a649a51d8ebd2fd74652",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    },
+    {
+      "source": "gtk/comune/tools/windows_source_inputs.py",
+      "target": "tools/windows_source_inputs.py",
+      "sha256": "28db2356854f6107233c4e0f5b48d06b28b1b3127bfcc7237992822f209cd7fb",
+      "baseline_version": "ad2b990545759652a7aa585cf5b9ca1443b5fdee"
+    }
+  ]
+}

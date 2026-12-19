@@ -1365,7 +1365,9 @@ class EngineTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as said:
             self.engine.request_sync("p1", "manual")
             self.assertTrue(spin_until(lambda: self.status() is Status.ERROR, 30))
-        self.assertIn("RuntimeError: listing exploded", said.getvalue())    # said, with its traceback
+        # said by its kind: the log never has the error's own words (app/log.py)
+        self.assertIn(": reading the outcome of a folder's run: RuntimeError", said.getvalue())
+        self.assertNotIn("listing exploded", said.getvalue())
         self.assertIn("listing exploded", self.engine.runtime["p1"].message)
         self.assertIsNone(self.engine.active)
         self.assertIn("new.txt", self.remote_files())             # the run itself was done

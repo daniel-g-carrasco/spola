@@ -14,7 +14,7 @@ import time
 
 from gi.repository import GLib
 
-from spola.app.command_errors import CommandError, failure
+from spola.app.command_errors import CommandError, failure, stale_confirmation
 from spola.app import commands, config, control, plan_text, preferences
 from . import APP_ID, KOOFR_APP_PASSWORDS_URL, __version__
 from spola.app.account import Credentials
@@ -324,7 +324,7 @@ def parse(argv):
     args = parser.parse_args(argv)
     if args.command == "settings" and args.confirm is not None and (
             args.name != "backup_days" or args.pair or args.value is None):
-        raise CommandError(_("This confirmation is invalid or the plan changed. Request a new preview."))
+        raise stale_confirmation()
     if args.dry_run and args.confirm is not None:
         raise CommandError(_("A dry run cannot be confirmed."))
     if args.command == "resolve" and args.date is not None and args.all:

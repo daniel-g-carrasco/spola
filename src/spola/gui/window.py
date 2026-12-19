@@ -14,21 +14,29 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from spola import APP_ID, APP_NAME, KOOFR_APP_PASSWORDS_URL, WINDOWS  # noqa: E402
+from . import style_values as style  # noqa: E402
+from .about_widgets import troubleshooting_menu  # noqa: E402
+from .secondaries import fit_preferences, present_secondary  # noqa: E402
+from .sizing import available_size  # noqa: E402
+from .update_widgets import update_banner, update_preferences, update_title  # noqa: E402
+from .input_style import align_number  # noqa: E402
 from spola.app import account, preferences, file_managers, jobs, koofr_api  # noqa: E402
 from spola.core import activity  # noqa: E402
 from spola.app import preflight, report  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
 from spola.core.grouping import expected_remote, group_pairs  # noqa: E402
 from spola.i18n import _, count, ngettext, pgettext  # noqa: E402
+from spola.app.log import complain  # noqa: E402
 from spola.app.rclone import Mode, Result, windows_reserved_names_matter  # noqa: E402
 from spola.app.runner import newest_log  # noqa: E402
 from spola.app import trash as trash_mod  # noqa: E402
 from .trash_search import TrashSearchRow  # noqa: E402
 from .conflicts_dialog import ConflictsDialog  # noqa: E402
+from .path_list import PathListDialog  # noqa: E402
 from .preview_dialog import PreviewDialog  # noqa: E402
 from .rename_dialog import RenameDialog  # noqa: E402
 from .verify_dialog import VerifyDialog, verification_differences, verification_summary  # noqa: E402
-from .ui import (SyncAnswers, display_path, escape, header_bar, tell, progress_fraction, progress_text, reveal, run_in_thread, run_summary,
+from .ui import (SyncAnswers, display_path, escape, header_bar, open_path, tell, progress_fraction, progress_text, reveal, run_in_thread, run_summary,
                  pair_status_text, place_name, status_badge, status_css, status_detail, status_icon, status_line,
                  status_text, syncing_for_real, visible_preview, when)
 
@@ -109,15 +117,23 @@ class MainWindow(_WindowBase):
 
     def show_page(self) -> None:
         signed_in = self.engine.creds is not None
+        # Koofr refused the saved password: the same account signs in again
+        # (its folders stay paired with it), so only the password is asked
+        rejected = not signed_in and self.engine.login_required
+        arriving = self.stack.get_visible_child_name() != "login"
         if not signed_in:
             self.nav.pop_to_tag("folders")
-            self.email.set_editable(not self.engine.login_required)
-            if self.engine.login_required:
+            self.email.set_editable(not rejected)
+            if rejected:
                 self.email.set_text(self.engine.cfg.user)
-                self._login_failed(account.rejected_message())
+                if arriving or not self.login_error.get_visible():
+                    # once, when the page comes: not over what an attempt made since has said
+                    self._login_failed(self._rejected_text())
         empty = signed_in and not self.engine.cfg.pairs
         self.stack.set_visible_child_name("list" if signed_in and self.engine.cfg.pairs
                                           else "empty" if signed_in else "login")
+        if rejected and arriving:
+            self.password.grab_focus()
         self.add_button.set_visible(signed_in)
         if empty:
             from .import_dialog import koofr_desktop_has_folders
@@ -136,7 +152,7 @@ class MainWindow(_WindowBase):
     def show_update(self, version: str, asked) -> None:
         """The banner of a newer version; asked() opens what it brings."""
         self._update_asked = asked
-        self.update_banner.set_title(_("Spola {version} is available").format(version=version))
+        self.update_banner.set_title(update_title(APP_NAME, version))
         self.update_banner.set_revealed(True)
 
     def toast(self, text: str) -> None:
@@ -246,9 +262,9 @@ class MainWindow(_WindowBase):
         section.append(_("Preferences"), "app.preferences")
         if WINDOWS:     # on Linux the Flatpak brings a newer Spola
             section.append(_("Check for Updates…"), "app.check-updates")
-        section.append(_("About Spola"), "app.about")
-        section.append(_("Quit"), "app.quit")
         menu.append_section(None, section)
+        menu.append_section(None, troubleshooting_menu(APP_NAME))
+        menu.append(_("Quit"), "app.quit")
         menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                                      tooltip_text=_("Main Menu"), primary=True)
         if WINDOWS:
@@ -266,8 +282,7 @@ class MainWindow(_WindowBase):
         view.add_top_bar(self.banner.widget)
         # a newer version: said here for as long as it is there, whatever
         # else announced it (a notification is gone in a few seconds)
-        self.update_banner = Adw.Banner(button_label=_("Update…"), revealed=False)
-        self.update_banner.connect("button-clicked", lambda *_: self._update_asked())
+        self.update_banner = update_banner(lambda: self._update_asked())
         self._update_asked = lambda: None
         view.add_top_bar(self.update_banner)
 
@@ -282,7 +297,7 @@ class MainWindow(_WindowBase):
         self.import_button = Gtk.Button(label=_("Import from Koofr Desktop"), halign=Gtk.Align.CENTER,
                                         css_classes=["pill"], visible=False)
         self.import_button.connect("clicked", lambda *_: self.import_koofr_desktop())
-        buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER)
+        buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=style.SPACE_L, halign=Gtk.Align.CENTER)
         buttons.append(add)
         buttons.append(self.import_button)
         empty.set_child(buttons)
@@ -357,7 +372,7 @@ class MainWindow(_WindowBase):
               "password from other apps. You can create one in your Koofr account settings, under "
               "<a href=\"{url}\">Passwords</a>.").format(url=KOOFR_APP_PASSWORDS_URL))
         clamp = Adw.Clamp(maximum_size=420)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=style.SIZE_DETAIL_MARGIN)
         group = Adw.PreferencesGroup()
         self.email = Adw.EntryRow(title=_("E-mail"), text=self.engine.cfg.user or "")
         self.password = Adw.PasswordEntryRow(title=_("App password"))
@@ -391,7 +406,8 @@ class MainWindow(_WindowBase):
         def done(result, error):
             self.login_button.set_sensitive(True)
             if error:
-                self._login_failed(str(error))
+                again = isinstance(error, account.CredentialsRejected) and self.engine.login_required
+                self._login_failed(self._rejected_text() if again else str(error))
                 return
             creds, mount_id, _quota = result
             self.password.set_text("")
@@ -400,9 +416,18 @@ class MainWindow(_WindowBase):
 
         run_in_thread(work, done)
 
+    def _rejected_text(self) -> str:
+        """For the account whose e-mail is fixed on the page: the general
+        words ("the e-mail or the app password") would name what cannot be
+        changed there."""
+        return _("Koofr no longer accepts the app password saved for {user}. Enter a new app password "
+                 "for this account.").format(user=self.engine.cfg.user)
+
     def _login_failed(self, message: str) -> None:
         self.login_error.set_label(message)
         self.login_error.set_visible(True)
+        if hasattr(self.login_error, "announce"):       # GTK 4.14: a label that appears is not read out by itself
+            self.login_error.announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
 
     def sign_out(self, parent: Gtk.Widget, done=None) -> None:
         user = self.engine.cfg.user
@@ -479,30 +504,14 @@ class MainWindow(_WindowBase):
             LeftOutDialog(self, pair_id).present(self)
 
     def show_blocked(self, pair_id: str, paths: tuple[str, ...], parent=None) -> None:
+        """The folders of the pair that could not be read, over the window
+        or over the preview that found them."""
         pair = self.engine.cfg.pair(pair_id)
         if pair is None:
             return
-        dialog = Adw.AlertDialog(heading=_("Folders without read access"),
-                                 body=_("Check the permissions on this computer. No folders have been excluded."))
-        listing = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR,
-                               top_margin=8, bottom_margin=8, left_margin=8, right_margin=8)
-        text = "\n".join(os.path.join(pair.local, *path.split("/")) for path in paths)
-        listing.get_buffer().set_text(text)
-        dialog.set_extra_child(Gtk.ScrolledWindow(child=listing, min_content_height=180))
-        dialog.add_response("close", _("Close"))
-        dialog.add_response("copy", _("Copy Paths"))
-        dialog.add_response("open", _("Open Parent Folder"))
-        dialog.set_close_response("close")
-
-        def chosen(_dialog, response):
-            if response == "copy":
-                self.get_clipboard().set(text)
-            elif response == "open":
-                folder = os.path.join(pair.local, *paths[0].split("/")[:-1])
-                Gtk.FileLauncher.new(Gio.File.new_for_path(folder)).launch(self, None, None, None)
-
-        dialog.connect("response", chosen)
-        dialog.present(parent or self)
+        PathListDialog(self, _("Folders Without Read Access"),
+                       _("Check the permissions on this computer. No folders have been excluded."),
+                       [os.path.join(pair.local, *path.split("/")) for path in paths]).present(parent or self)
 
     def ask_repair(self, pair_id: str) -> None:
         """Only for a real repair. Show both choices before the technical details."""
@@ -531,7 +540,8 @@ class MainWindow(_WindowBase):
                                  css_classes=["property"])
             said.set_subtitle(rt.detail.strip()[:1500])     # after use_markup: a server's HTML is no markup of ours
             details.add_row(said)
-            rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"], margin_top=6)
+            rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"],
+                               margin_top=style.SPACE_S)
             rows.append(details)
             dialog.set_extra_child(rows)
 
@@ -736,22 +746,25 @@ class OverallStatus(Gtk.Box):
     matters, one action. What waits for the user is in the banner above."""
 
     def __init__(self, window: MainWindow):
-        super().__init__(spacing=16, css_classes=["card"])
+        super().__init__(spacing=style.SPACE_XL, css_classes=["card"])
         self.window, self.engine = window, window.engine
-        self.icon = Gtk.Image(pixel_size=48, valign=Gtk.Align.CENTER, margin_start=18, margin_top=18,
-                              margin_bottom=18, accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        self.icon = Gtk.Image(pixel_size=48, valign=Gtk.Align.CENTER, margin_start=style.SIZE_DETAIL_MARGIN,
+                              margin_top=style.SIZE_DETAIL_MARGIN,
+                              margin_bottom=style.SIZE_DETAIL_MARGIN, accessible_role=Gtk.AccessibleRole.PRESENTATION)
         self.append(self.icon)
-        self.texts = texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER,
-                                     hexpand=True, margin_top=14, margin_bottom=14)
+        self.texts = texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=style.SPACE_XS,
+                                     valign=Gtk.Align.CENTER,
+                                     hexpand=True, margin_top=style.SIZE_ROW_MARGIN,
+                                     margin_bottom=style.SIZE_ROW_MARGIN)
         # One line each and the bar's room always kept: the card keeps its
         # height whatever the state, so the list below never jumps
         self.title = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, css_classes=["title-3"])
         self.detail = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, css_classes=["dim-label"])
-        self.progress = Gtk.ProgressBar(margin_top=6, opacity=0, can_target=False)
+        self.progress = Gtk.ProgressBar(margin_top=style.SPACE_S, opacity=0, can_target=False)
         for widget in (self.title, self.detail, self.progress):
             texts.append(widget)
         self.append(texts)
-        self.action = Gtk.Button(valign=Gtk.Align.CENTER, margin_end=18, visible=False)
+        self.action = Gtk.Button(valign=Gtk.Align.CENTER, margin_end=style.SIZE_DETAIL_MARGIN, visible=False)
         self.action.connect("clicked", lambda *_: self._act())
         self.append(self.action)
         self._do = None
@@ -767,7 +780,7 @@ class OverallStatus(Gtk.Box):
         self.detail.set_label(detail or " ")
         self.set_tooltip_text(f"{title}\n{detail}" if detail else title)
         self.action.set_visible(bool(action))
-        self.texts.set_margin_end(0 if action else 18)      # the progress bar keeps off the edge
+        self.texts.set_margin_end(0 if action else style.SIZE_DETAIL_MARGIN)      # the progress bar keeps off the edge
         self.action.set_label(action)
         self.action.set_css_classes(["suggested-action"] if suggested else [])
         self._do = do
@@ -951,7 +964,8 @@ class PairPage(Adw.NavigationPage):
         self.action_button.connect("clicked", lambda *_: self._primary())
         self.status_row.add_suffix(self.action_button)
         group.add(self.status_row)
-        self.progress = Gtk.ProgressBar(margin_top=14, margin_bottom=14, margin_start=12, margin_end=12)
+        self.progress = Gtk.ProgressBar(margin_top=style.SIZE_ROW_MARGIN, margin_bottom=style.SIZE_ROW_MARGIN,
+                                        margin_start=style.SPACE_L, margin_end=style.SPACE_L)
         self.progress_row = Adw.PreferencesRow(child=self.progress, activatable=False, focusable=False)
         group.add(self.progress_row)
         page.add(group)
@@ -1058,10 +1072,11 @@ class PairPage(Adw.NavigationPage):
         preparing = bool(preview and preview.running)
         self.icon.show(Status.SYNCING if preparing else rt.status)
         syncing = syncing_for_real(self.engine, self.pair_id)
-        self.progress_row.set_visible(syncing or preparing)
-        if preparing:
-            self.progress.pulse()
-        elif syncing:
+        # a preview being prepared has the spinner and its count in words: a
+        # bar pulsing beside them would say the same twice, and stand still
+        # while the engine waits
+        self.progress_row.set_visible(syncing)
+        if syncing:
             fraction = progress_fraction(rt.stats, rt.activity.deletes_queued)
             if fraction is None:
                 self.progress.pulse()
@@ -1088,7 +1103,7 @@ class PairPage(Adw.NavigationPage):
         self.action_button.set_css_classes(css)
         self.action_button.set_sensitive(sensitive)
         self.sync_button.set_visible(blocked or rt.status in (Status.CONFLICTS, Status.SKIPPED))
-        retry_label = _("Check Again Now") if blocked else _("Sync Now")
+        retry_label = _("Try Again") if blocked else _("Sync Now")
         self.sync_button.set_tooltip_text(retry_label)
         self.sync_button.update_property([Gtk.AccessibleProperty.LABEL], [retry_label])
         self.sync_button.set_sensitive(signed_in and not pair.paused and not self.engine.cfg.paused_all)
@@ -1149,7 +1164,7 @@ class PairPage(Adw.NavigationPage):
 
     def _open_local(self) -> None:
         pair = self.engine.cfg.pair(self.pair_id)
-        Gtk.FileLauncher.new(Gio.File.new_for_path(pair.local)).launch(self.window, None, None, None)
+        open_path(self.window, pair.local)
 
     def _open_web(self) -> None:
         pair = self.engine.cfg.pair(self.pair_id)
@@ -1178,16 +1193,8 @@ class PairPage(Adw.NavigationPage):
         log = newest_log(self.engine.paths.log_dir(self.pair_id))
         if log is None:
             return
-        launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(str(log)))
-
-        def done(launcher, result):
-            try:
-                launcher.launch_finish(result)
-            except GLib.Error:
-                # no application for a .jsonl file: the folder, with the file selected
-                launcher.open_containing_folder(self.window, None, None, None)
-
-        launcher.launch(self.window, None, done)
+        # Without a handler for .jsonl, show the file in its folder.
+        open_path(self.window, str(log), tell=lambda _error: reveal(self.window, str(log)))
 
     def _remove(self) -> None:
         pair = self.engine.cfg.pair(self.pair_id)
@@ -1294,7 +1301,8 @@ class TrashDialog(Adw.Dialog):
         self.progress_row = Adw.ActionRow(title=_("Restoring…"))
         self.progress_row.add_prefix(Adw.Spinner())
         group.add(self.progress_row)
-        self.bar = Gtk.ProgressBar(margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
+        self.bar = Gtk.ProgressBar(margin_top=style.SPACE_L, margin_bottom=style.SPACE_L, margin_start=style.SPACE_L,
+                                   margin_end=style.SPACE_L)
         group.add(Adw.PreferencesRow(child=self.bar, activatable=False, focusable=False))
         stop = Adw.ButtonRow(title=_("Stop"))
         stop.connect("activated", lambda *_: self.engine.cancel_restore(self.pair_id))
@@ -1404,7 +1412,7 @@ def open_version(window, engine: Engine, version) -> None:
                 window.toast(_("“{name}” is a program or a shortcut: shown in its folder, not opened").format(
                     name=os.path.basename(path)))
                 return
-        Gtk.FileLauncher.new(Gio.File.new_for_path(path)).launch(window, None, None, None)
+        open_path(window, path)
     run_in_thread(work, done)
 
 
@@ -1439,7 +1447,8 @@ class VersionsDialog(Adw.Dialog):
         view.add_top_bar(header)
         if kind == "deleted":
             self.search = Gtk.SearchEntry(placeholder_text=_("Search by name"), hexpand=True,
-                                          margin_start=12, margin_end=12, margin_top=6, margin_bottom=6)
+                                          margin_start=style.SPACE_L, margin_end=style.SPACE_L,
+                                          margin_top=style.SPACE_S, margin_bottom=style.SPACE_S)
             self.search.connect("search-changed", lambda e: self._search(e.get_text()))
             view.add_top_bar(self.search)
         self.page = Adw.PreferencesPage()
@@ -1666,7 +1675,8 @@ class KeptCopiesDialog(Adw.Dialog):
         view = Adw.ToolbarView()
         view.add_top_bar(header_bar())
         search = Gtk.SearchEntry(placeholder_text=_("Search by name"), hexpand=True,
-                                 margin_start=12, margin_end=12, margin_top=6, margin_bottom=6)
+                                 margin_start=style.SPACE_L, margin_end=style.SPACE_L, margin_top=style.SPACE_S,
+                                 margin_bottom=style.SPACE_S)
         search.connect("search-changed", lambda e: self._search(e.get_text()))
         view.add_top_bar(search)
         self.page = Adw.PreferencesPage()
@@ -1807,14 +1817,16 @@ class ExclusionsDialog(Adw.Dialog):
         save.connect("clicked", lambda *_: self._save())
         header.pack_end(save)
         view.add_top_bar(header)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=12,
-                      margin_start=12, margin_end=12)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=style.SPACE_L, margin_top=style.SPACE_L,
+                      margin_bottom=style.SPACE_L,
+                      margin_start=style.SPACE_L, margin_end=style.SPACE_L)
         box.append(Gtk.Label(wrap=True, xalign=0, css_classes=["dim-label"], label=_(
             "One pattern per line, with “- ” in front: a name, a *.ext, or folder/** for a whole "
             "folder. Excluded files are never deleted on either side. Changing the exclusions needs a new "
             "alignment of the pair, shown as a preview first.")))
-        self.text = Gtk.TextView(monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR, top_margin=8, bottom_margin=8,
-                                 left_margin=8, right_margin=8)
+        self.text = Gtk.TextView(monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR, top_margin=style.SPACE_M,
+                                 bottom_margin=style.SPACE_M,
+                                 left_margin=style.SPACE_M, right_margin=style.SPACE_M)
         self.text.get_buffer().set_text(jobs.read_filters(self.engine.paths, pair))
         scroller = Gtk.ScrolledWindow(child=self.text, vexpand=True, css_classes=["card"])
         box.append(scroller)
@@ -1840,8 +1852,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         super().__init__(title=_("Preferences"))
         self.engine, self.window = window.engine, window
         if WINDOWS:
-            self.set_content_height(640)
-            self.connect("realize", self._prepare_window)
+            fit_preferences(self, window, available_size)
         cfg = self.engine.cfg
         page = Adw.PreferencesPage()
 
@@ -1858,26 +1869,26 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
         group = Adw.PreferencesGroup(title=pgettext("settings group", "Syncing"))
         metered = Adw.SwitchRow(title=_("Pause on metered connections"), active=cfg.pause_on_metered)
-        metered.connect("notify::active", lambda r, _p: self._set("pause_on_metered", r.get_active()))
+        self._bind_switch(metered, "pause_on_metered")
         group.add(metered)
         saver = Adw.SwitchRow(title=_("Pause in power saver mode"), active=cfg.pause_on_power_saver)
-        saver.connect("notify::active", lambda r, _p: self._set("pause_on_power_saver", r.get_active()))
+        self._bind_switch(saver, "pause_on_power_saver")
         group.add(saver)
         awake = Adw.SwitchRow(title=_("Keep the computer awake while syncing"),
                               subtitle=_("No sleep, lid closed or not, until the sync is done"), active=cfg.keep_awake)
-        awake.connect("notify::active", lambda r, _p: self._set("keep_awake", r.get_active()))
+        self._bind_switch(awake, "keep_awake")
         group.add(awake)
         if not WINDOWS:
             tray = Adw.SwitchRow(title=_("Icon in the notification area"),
                                  subtitle=_("Off when a widget of the desktop shows Spola's status instead, "
                                             "like the Noctalia plugin"), active=cfg.tray_icon)
-            tray.connect("notify::active", lambda r, _p: self._set("tray_icon", r.get_active()))
+            self._bind_switch(tray, "tray_icon")
             group.add(tray)
         page.add(group)
 
         group = Adw.PreferencesGroup(title=_("Speed Limits"), description=_("In KB/s; 0 means no limit. Applied from the next sync."))
         for name, title in (("upload_limit_kb", _("Upload to Koofr")), ("download_limit_kb", _("Download from Koofr"))):
-            row = Adw.SpinRow.new_with_range(*preferences.GENERAL[name].limits, 100)
+            row = align_number(Adw.SpinRow.new_with_range(*preferences.GENERAL[name].limits, 100))
             row.set_title(title)
             row.set_value(getattr(cfg, name))
             row.connect("notify::value", lambda r, _p, n=name: self._set(n, int(r.get_value())))
@@ -1887,14 +1898,15 @@ class PreferencesDialog(Adw.PreferencesDialog):
         group = Adw.PreferencesGroup(title=_("Startup"))
         auto = Adw.SwitchRow(title=_("Start at login"), subtitle=_("In the background, with the tray icon only"),
                              active=cfg.autostart)
-        auto.connect("notify::active", lambda r, _p: self._set("autostart", r.get_active()))
+        self._bind_switch(auto, "autostart")
         group.add(auto)
-        if WINDOWS:
-            updates = Adw.SwitchRow(title=_("Check for updates"), subtitle=_("Every 4 hours at most, from Spola's releases"),
-                                    active=cfg.check_updates)
-            updates.connect("notify::active", lambda r, _p: self._set("check_updates", r.get_active()))
-            group.add(updates)
         page.add(group)
+        if WINDOWS:
+            from spola.app import updates
+            update_group = update_preferences(updates.distribution_channel(), cfg.check_updates,
+                                              lambda active: self._switch(update_group, "check_updates", active))
+            if update_group is not None:
+                page.add(update_group)
 
         group = Adw.PreferencesGroup(title=_("File Manager"))
         if WINDOWS:
@@ -1902,12 +1914,12 @@ class PreferencesDialog(Adw.PreferencesDialog):
                                    subtitle=_("A tick on what is in sync, arrows on what waits for a sync, as for "
                                               "OneDrive; the synced folders in the navigation pane"),
                                    active=cfg.explorer_status)
-            status.connect("notify::active", lambda r, _p: self._set("explorer_status", r.get_active()))
+            self._bind_switch(status, "explorer_status")
             group.add(status)
             menu = Adw.SwitchRow(title=_("Koofr entries in File Explorer's menu"),
                                  subtitle=_("“Open on Koofr” and “Share…”, in the synced folders"),
                                  active=cfg.explorer_menu)
-            menu.connect("notify::active", lambda r, _p: self._set("explorer_menu", r.get_active()))
+            self._bind_switch(menu, "explorer_menu")
             group.add(menu)
         else:
             try:
@@ -1918,7 +1930,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
                                   subtitle=_("Emblems and a Koofr menu in Files, Nemo and Caja; the Koofr menu in "
                                              "Dolphin and Thunar. Restart the file manager to apply."),
                                   active=file_managers.installed(), sensitive=available)
-            files.connect("notify::active", lambda r, _p: self._set("nautilus_integration", r.get_active()))
+            self._bind_switch(files, "nautilus_integration")
             group.add(files)
         page.add(group)
 
@@ -1926,7 +1938,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             "When a sync replaces or deletes a file here, Spola keeps the old copy for these days, then deletes it: "
             "a folder's page lists the copies, and a file manager restores them. Spola is not a backup program: "
             "for older versions of your own edits, use one such as {program}.").format(program=backup_program())))
-        days = Adw.SpinRow.new_with_range(*preferences.GENERAL["backup_days"].limits, 1)
+        days = align_number(Adw.SpinRow.new_with_range(*preferences.GENERAL["backup_days"].limits, 1))
         days.set_title(_("Keep replaced and deleted files for"))
         days.set_subtitle(_("Days, in Spola’s local backup"))
         days.set_value(cfg.backup_days)
@@ -1970,14 +1982,6 @@ class PreferencesDialog(Adw.PreferencesDialog):
         page.add(group)
         self.add(page)
 
-    def _prepare_window(self, _dialog) -> None:
-        # AdwDialog creates a fixed-size window for the native Windows
-        # parent. Preferences needs a bounded size and room to resize.
-        root = self.get_root()
-        if isinstance(root, Gtk.Window) and root is not self.window:
-            root.set_resizable(True)
-            root.set_default_size(self.get_content_width(), self.get_content_height())
-
     def _refresh_quota(self) -> None:
         creds = self.engine.creds
         if creds is None or self.engine.rclone is None or self.engine.dev_remote:
@@ -2001,10 +2005,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
             if int(row.get_value()) != days:
                 return
             if error or previous != cfg.backup_days:
-                row.set_value(cfg.backup_days)
-                self.window.toast(_("This confirmation is invalid or the plan changed. Request a new preview."))
+                self._days_refused(row, error)
             elif not plan.runs:
-                preferences.shorten_retention(self.engine, plan)
+                self._shorten(plan, row)
             else:
                 self._ask_backup_days(plan, row, parent or (self if self.get_root() is not None else self.window))
         run_in_thread(lambda: jobs.expiry(paths, previous, days), counted)
@@ -2027,11 +2030,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
             if int(row.get_value()) != days:
                 return
             if error or current != plan or cfg.backup_days != plan.previous:
-                row.set_value(cfg.backup_days)
-                self.window.toast(_("This confirmation is invalid or the plan changed. Request a new preview."))
+                self._days_refused(row, error)
                 return
-            preferences.shorten_retention(self.engine, plan)
-            row.set_value(cfg.backup_days)
+            self._shorten(plan, row)
 
         def chosen(_d, response):
             if response == "delete":
@@ -2041,15 +2042,72 @@ class PreferencesDialog(Adw.PreferencesDialog):
         dialog.connect("response", chosen)
         dialog.present(parent)
 
-    def _set(self, name: str, value) -> None:
+    def _shorten(self, plan, row) -> None:
+        """The days go down as reviewed; a plan the service no longer takes
+        (the days changed since) is said like any other change."""
+        try:
+            preferences.shorten_retention(self.engine, plan)
+        except ValueError:
+            self._days_refused(row, None)
+            return
+        row.set_value(self.engine.cfg.backup_days)
+
+    def _days_refused(self, row, error) -> None:
+        """Fewer days were not applied: the row shows the days in force again,
+        and why is said in the window's own words. A scan that failed is not
+        a list that changed; what failed goes to the log, by its kind only."""
+        row.set_value(self.engine.cfg.backup_days)
+        if error is not None:
+            complain("reading the kept copies", error)
+            self._say(_("The kept copies could not be read. Nothing was deleted: try again."))
+        else:
+            self._say(_("The kept copies or their days changed in the meantime. Nothing was deleted: "
+                        "choose the days again."))
+
+    def _say(self, text: str, timeout: int = 6) -> None:
+        """A toast on this dialog while it is open (one of the window would
+        be behind it, on Windows in another window), else on the window."""
+        if self.get_root() is not None:
+            self.add_toast(Adw.Toast(title=escape(text), timeout=timeout))      # (a toast reads markup)
+        else:
+            self.window.toast(text)
+
+    def _bind_switch(self, row, name: str) -> None:
+        row.connect("notify::active", lambda r, _prop: self._switch(r, name, r.get_active()))
+
+    def _switch(self, source, name: str, active: bool) -> None:
+        # Restoring a value also emits notify::active. A notification
+        # matching the effective setting must not trigger another write.
+        cfg = self.engine.cfg
+        if active == preferences.current(cfg, name):
+            return
+        if not self._set(name, active):
+            row = _switch_row(source)
+            if row is not None:
+                row.set_active(preferences.current(cfg, name))
+
+    def _set(self, name: str, value) -> bool:
         try:
             preferences.apply(self.engine, name, value)
         except (OSError, ValueError) as error:
-            self.add_toast(Adw.Toast(title=str(error), timeout=6))
-            return
+            self._say(str(error))
+            return False
         if name == "nautilus_integration":
-            self.add_toast(Adw.Toast(title=_("Restart the file manager to apply (it keeps running until then)"),
-                                     timeout=8))
+            self._say(_("Restart the file manager to apply (it keeps running until then)"), timeout=8)
+        return True
+
+
+def _switch_row(widget):
+    """The shared updates widget supplies the group, other switches the row."""
+    if isinstance(widget, Adw.SwitchRow):
+        return widget
+    child = widget.get_first_child()
+    while child is not None:
+        row = _switch_row(child)
+        if row is not None:
+            return row
+        child = child.get_next_sibling()
+    return None
 
 
 def toolkit_versions() -> str:
@@ -2077,6 +2135,6 @@ def about_dialog(parent, engine: Engine | None = None, present: bool = True) -> 
         run_in_thread(lambda: report.storage(paths, rclone, pair_ids),
                       lambda text, error: dialog.set_debug_info(head + "\n" + (text if error is None else str(error))))
     if present:
-        dialog.present(parent)
+        present_secondary(dialog, parent)
     return dialog
 

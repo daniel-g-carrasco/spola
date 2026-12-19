@@ -171,7 +171,7 @@ python3 -m unittest discover -s tests     # all tests; the bisync ones need rclo
 tools/gui_smoke.sh /tmp/spola-gui          # the window on a Broadway display, screenshot in /tmp/spola-gui
 tools/screenshots.sh                       # the screenshots of this README and of the site
 tools/file_managers_smoke.sh /tmp/spola-fm # Files, Nemo, Caja, Dolphin, Thunar for real, in a container
-python3 tools/make_icons.py                # regenerate the icons
+python3 tools/make_sync_icons.py           # rebuild all Spola icons, including status icons and PNGs
 python3 tools/compile_po.py --update       # refresh po/spola.pot and po/*.po
 ```
 

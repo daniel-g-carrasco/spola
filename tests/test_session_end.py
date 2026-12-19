@@ -99,7 +99,10 @@ BUS_CONFIG = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Config
 
 class RealSpolaCase(unittest.TestCase):
     """The real Spola in a child process, on a session bus of the test's
-    own, with its window up and its tray icon on that bus."""
+    own, with its window up and its tray icon on that bus (STARTS False:
+    the bus and the folders only, for a test that starts Spola itself)."""
+
+    STARTS = True
 
     def setUp(self):
         daemon = shutil.which("dbus-daemon")
@@ -125,8 +128,14 @@ class RealSpolaCase(unittest.TestCase):
         for name in ("CONFIG", "STATE", "DATA", "CACHE"):
             env[f"XDG_{name}_HOME"] = str(self.tmp / name.lower())
         (self.tmp / "remote").mkdir()
-        config.save(config.Config(autostart=False, tray_icon=True), services.app_paths(env).config_file)
+        # (no pause for the computer's own state: on a laptop in power saver
+        # mode or on a metered network the folder of RunningCommandsTest
+        # stayed "paused" and the test failed for where it ran)
+        config.save(config.Config(autostart=False, tray_icon=True, pause_on_metered=False,
+                                  pause_on_power_saver=False), services.app_paths(env).config_file)
         self.env = env
+        if not self.STARTS:
+            return
         self.app = subprocess.Popen([sys.executable, "-c", CHILD, str(_setup.ROOT / "src"), str(_setup.ROOT)],
                                     env=env, cwd=self.tmp, stdout=subprocess.PIPE, text=True)
         self.addCleanup(self._end, self.app)
@@ -239,6 +248,33 @@ class SessionEndTest(RealSpolaCase):
         self.bus.terminate()
         self.bus.wait(10)
         self._quit_in_a_hurry()
+
+
+class TakenProfileTest(RealSpolaCase):
+    """The real Spola started while its profile has an owner (here the test,
+    as a command in a terminal with an engine of its own would be): it gives
+    way with exit code 1, says why and leaves the owner its profile. It used
+    to quit without a word (review of 2026-12-18, R5)."""
+
+    STARTS = False
+
+    def test_a_start_on_a_taken_profile_gives_way_and_says_why(self):
+        from spola.app import control
+        from spola.app.runner import PairBusy
+        paths = services.app_paths(self.env)
+        before = paths.config_file.read_bytes()
+        with control.owner(paths):
+            app = subprocess.run([sys.executable, "-c", CHILD, str(_setup.ROOT / "src"), str(_setup.ROOT)],
+                                 env=self.env, cwd=self.tmp, capture_output=True, text=True, timeout=60)
+            # the owner still has the profile
+            with self.assertRaises(PairBusy), control.owner(paths):
+                self.fail("two owners")
+        said = app.stderr.splitlines()
+        self.assertEqual(app.stdout.splitlines(), ["state kept False", "exit 1"], (app.stdout, app.stderr))
+        self.assertIn("spola: taking the profile: PairBusy", said)
+        self.assertTrue([line for line in said if "already working on this profile" in line], app.stderr)
+        self.assertEqual(paths.config_file.read_bytes(), before)        # nothing loaded, nothing written
+        self.assertFalse((paths.config / "control.json").exists())      # no channel of a Spola that is not there
 
 
 class TrayClickTest(RealSpolaCase):

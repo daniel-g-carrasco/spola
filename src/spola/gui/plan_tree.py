@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
+from . import style_values as style  # noqa: E402
 from spola.core import filetree  # noqa: E402
 from spola.i18n import count, ngettext  # noqa: E402
 from .ui import header_bar  # noqa: E402
@@ -78,7 +79,7 @@ class PlanTreePage(Adw.NavigationPage):
         texts.append(name)
         texts.append(note)
         amount_label = Gtk.Label(xalign=1, css_classes=["dim-label", "numeric"])
-        box = Gtk.Box(spacing=10, margin_top=6, margin_bottom=6)
+        box = Gtk.Box(spacing=style.SIZE_TREE_GAP, margin_top=style.SPACE_S, margin_bottom=style.SPACE_S)
         for widget in (icon, texts, amount_label):
             box.append(widget)
         expander = Gtk.TreeExpander(child=box)

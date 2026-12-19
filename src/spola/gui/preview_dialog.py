@@ -124,6 +124,8 @@ class PreviewDialog(Adw.Dialog):
         goes off, and the way to go on is to prepare it again."""
         if self.confirm is None or self.waiting or self.closing or self.shown is None or self.outdated_group:
             return
+        if not self.shown.complete:
+            return      # a preview that stopped has its own way to try again, and nothing to confirm
         rt = self.engine.runtime.get(self.pair_id)
         preview = rt.preview if rt else None
         if preview is not None and preview.outcome is self.shown and preview.fresh() and not preview.stale:
@@ -180,7 +182,7 @@ class PreviewDialog(Adw.Dialog):
         group = self.result_group = Adw.PreferencesGroup()
         if outcome is None:
             self.page.add(group)
-            group.add(Adw.ActionRow(title=_("The preview failed"), subtitle=GLib.markup_escape_text(error)))
+            group.add(Adw.ActionRow(title=_("The preview failed"), subtitle=escape(error)))
             return
         plan = outcome.plan
         self.shown = outcome
@@ -192,10 +194,11 @@ class PreviewDialog(Adw.Dialog):
                                     subtitle=escape(outcome.message or _("The preview failed")), subtitle_lines=4))
             if outcome.unreadable_dirs:
                 folders = Adw.ButtonRow(title=_("Show Folders"))
-                folders.connect("activated", lambda *_: self.window.show_blocked(self.pair_id, outcome.unreadable_dirs, self))
+                folders.connect("activated",
+                                lambda *_args: self.window.show_blocked(self.pair_id, outcome.unreadable_dirs, self))
                 group.add(folders)
-            retry = Adw.ButtonRow(title=_("Refresh"))
-            retry.connect("activated", lambda *_: self._start(refresh=True))
+            retry = Adw.ButtonRow(title=_("Try Again"))
+            retry.connect("activated", lambda *_args: self._start(refresh=True))
             group.add(retry)
             return
         if plan.empty:

@@ -16,10 +16,10 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from spola import APP_ID, APP_NAME, PACKAGE_DIR, WINDOWS, __version__, i18n
+from spola import APP_ID, APP_NAME, PACKAGE_DIR, SLUG, WINDOWS, __version__, i18n
 from spola.app import autostart, config, file_managers, portal, recent, secrets
 from spola.app.account import Credentials  # noqa: E402
-from spola.app.command_errors import CommandError  # noqa: E402
+from spola.app.command_errors import CommandError, unavailable_action  # noqa: E402
 from spola.app.dbus_service import SyncService  # noqa: E402
 from spola.app.status import StatusFile  # noqa: E402
 from spola.app.engine import Engine, Status  # noqa: E402
@@ -27,8 +27,13 @@ from spola.i18n import _  # noqa: E402
 from spola.app.log import complain  # noqa: E402
 from spola.app import services  # noqa: E402
 from spola.app.paths import in_flatpak  # noqa: E402
+from .about_widgets import open_error_log  # noqa: E402
+from .secondaries import present_secondary  # noqa: E402
+from .update_widgets import announce_update  # noqa: E402
+from .input_style import load_input_style  # noqa: E402
+from .style_values import LINE_HAIR  # noqa: E402
 from .tray import MenuItem, TrayIcon  # noqa: E402
-from .ui import (SyncAnswers, preview_progress, progress_text, run_summary, run_in_thread,  # noqa: E402
+from .ui import (SyncAnswers, copy_text, open_path, preview_progress, progress_text, reveal, run_summary, run_in_thread,  # noqa: E402
                  status_badge, status_text, time_left, tray_icon, visible_preview)
 from .window import MainWindow, PreferencesDialog, about_dialog  # noqa: E402
 
@@ -121,7 +126,8 @@ def native_windows() -> None:
     # colour, faint: on a screen where Windows stretches the window a line
     # stood there by itself, and the edge it gave was liked
     hairline = Gtk.CssProvider()
-    hairline.load_from_string("window.system-titlebar headerbar { box-shadow: inset 0 1px alpha(currentColor, 0.09); }")
+    hairline.load_from_string("window.system-titlebar headerbar { "
+                              f"box-shadow: inset 0 {LINE_HAIR}px alpha(currentColor, 0.09); }}")
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), hairline,
                                               Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     toplevels = Gtk.Window.get_toplevels()
@@ -154,6 +160,7 @@ class SpolaApp(Adw.Application):
         # the last request to share: several in a row are one selection of several items
         self._share_asked, self._share_path, self._share_told, self._share_dialog = 0.0, "", False, None
         self._quit_done = False
+        self._update_dialog = None
         self._update_checks = False     # the checks made by themselves: on in do_startup (Windows)
         self._update_timer = 0
         self._held_update = None        # (release, asked): found while a sync was running
@@ -164,6 +171,7 @@ class SpolaApp(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        load_input_style(Gdk.Display.get_default())
         if WINDOWS:
             larger_system_font()
             native_windows()
@@ -174,12 +182,7 @@ class SpolaApp(Adw.Application):
 
         paths = services.app_paths()
         from spola.app import control
-        from spola.app.runner import PairBusy
-        self._profile = control.owner(paths)
-        try:
-            self._profile.__enter__()
-        except (PairBusy, OSError):
-            self._profile = None
+        if not self._take_profile(paths):
             self.quit()
             return
         cfg = config.load(paths.config_file)
@@ -212,6 +215,7 @@ class SpolaApp(Adw.Application):
                               ("sync-all", self._sync_all),
                               ("pause-all", lambda: self.engine.set_paused_all(not self.engine.cfg.paused_all)),
                               ("about", lambda: about_dialog(self._window(), self.engine)),
+                              ("error-log", self._open_error_log),
                               ("import-koofr-desktop", lambda: self._window().import_koofr_desktop()),
                               ("check-updates", lambda: self.check_updates(manual=True)),
                               ("preferences", lambda: PreferencesDialog(self._window()).present(self._window()))):
@@ -272,6 +276,38 @@ class SpolaApp(Adw.Application):
         except OSError as error:
             complain("starting command service", error)
 
+    def _take_profile(self, paths) -> bool:
+        """One Spola writes in a profile at a time: the lock is taken before
+        the settings are read and kept until the end. A start that finds it
+        taken (a command in a terminal still at work, a Spola of another
+        session) or cannot take it gives way without loading anything, and
+        says which of the two it was: from the desktop or at login nothing
+        else would show that Spola did not start."""
+        from spola.app import control
+        from spola.app.runner import PairBusy
+        self._profile = control.owner(paths)
+        try:
+            self._profile.__enter__()
+            return True
+        except PairBusy as error:
+            failure = error
+            message = _("Spola is already working on this profile, from a terminal or in another session. "
+                        "Start it again when that has finished.")
+        except OSError as error:
+            failure = error
+            message = _("Spola could not start: its settings folder cannot be reserved. Check the folder's "
+                        "permissions and the free space, then start Spola again.")
+        self._profile = None
+        complain("taking the profile", failure)
+        print(f"spola: {message}", file=sys.stderr, flush=True)
+        try:
+            self._tell(message)
+            if not WINDOWS and self.get_dbus_connection() is not None:
+                self.get_dbus_connection().flush_sync(None)     # on its way before the process ends
+        except (GLib.Error, OSError) as error:
+            complain("saying why Spola did not start", error)
+        return False
+
     def do_shutdown(self):
         try:
             if getattr(self, "_server", None):
@@ -287,7 +323,7 @@ class SpolaApp(Adw.Application):
         open_version(self._window(), self.engine, version)
 
     def copy_share_url(self, url):
-        Gdk.Display.get_default().get_clipboard().set(url)
+        copy_text(url)
 
     def command_action(self, args, pair):
         if args.command == "show":
@@ -316,7 +352,7 @@ class SpolaApp(Adw.Application):
             else:
                 self._reveal(path)
         else:
-            raise CommandError(_("This action is unavailable on this system."))
+            raise CommandError(unavailable_action())
 
     # -- a newer Spola (Windows: on Linux the Flatpak brings it) ----------------------
 
@@ -324,6 +360,11 @@ class SpolaApp(Adw.Application):
         """The window seen again (shown from the tray, restored from the
         taskbar): a check, if the last one is old enough."""
         self._schedule_update_check(UPDATE_RECHECK_DELAY_S)
+
+    def _open_error_log(self) -> None:
+        window = self._window()
+        window.present()
+        open_error_log(self.engine.paths, lambda path: open_path(window, path), window.toast)
 
     def _schedule_update_check(self, delay_s: int) -> None:
         # one waiting at a time: a window hidden and shown again and again
@@ -361,12 +402,15 @@ class SpolaApp(Adw.Application):
                 if install is not None:
                     if not (newer and release.version == install and updates.installed_build()
                             and updates.installer_of(project, release)):
-                        reply(error=_("This action is unavailable on this system."))
+                        reply(error=unavailable_action())
                         return
                     if self._syncing():
                         reply(error=_("Wait for the current sync to finish."))
                         return
-                    self._show_update(release)._download()
+                    dialog = self._show_update(release)
+                    if dialog is None or not dialog.request_install():
+                        reply(error=unavailable_action())
+                        return
                 reply(version=release.version, newer=newer, notes=release.notes, url=release.url,
                       accepted=install is not None)
                 return
@@ -404,14 +448,14 @@ class SpolaApp(Adw.Application):
             self._held_update = (release, asked)
             return
         self.update_found = release
-        if self.window is not None:
-            self.window.show_update(release.version, lambda: self._show_update(release))
-        if manual:
-            self._show_update(release)
-        elif self.window is None or not self.window.is_active():
-            self.tray.notify(_("Spola {version} is available").format(version=release.version),
-                             _("Click to see what is new and update."), lambda: self._show_update(release),
-                             tag="update")
+
+        def banner(version, show):
+            if self.window is not None:
+                self.window.show_update(version, show)
+
+        announce_update(APP_NAME, release.version, requested=manual,
+                        active=self.window is not None and self.window.is_active(),
+                        banner=banner, show=lambda: self._show_update(release), notify=self.tray.notify)
 
     def sync_finished(self) -> None:
         """The engine's state changed: what was found during a sync, offered
@@ -423,10 +467,25 @@ class SpolaApp(Adw.Application):
 
     def _show_update(self, release):
         from .update_dialog import UpdateDialog
+        if self._quitting:
+            return None
+        if self._syncing():
+            self._offer_update(release, manual=True)
+            return None
         window = self._window()
         window.present()
-        dialog = UpdateDialog(release)
-        dialog.present(window)
+        dialog = self._update_dialog
+        if dialog is not None:
+            present_secondary(dialog, window)
+            return dialog if dialog.release == release else None
+
+        def closed(_dialog):
+            self._update_dialog = None
+
+        dialog = UpdateDialog(release, can_install=lambda: not self._syncing() and not self._quitting)
+        self._update_dialog = dialog
+        dialog.connect("closed", closed)
+        present_secondary(dialog, window)
         return dialog
 
     def _sleep_guard(self) -> None:
@@ -793,16 +852,11 @@ class SpolaApp(Adw.Application):
     def _reveal(self, path: str) -> None:
         """The file selected in the file manager, as Koofr Desktop does; its
         folder if the file is gone since."""
-        if os.path.exists(path):
-            Gtk.FileLauncher.new(Gio.File.new_for_path(path)).open_containing_folder(None, None, None, None)
-        else:
-            self._open_folder(os.path.dirname(path))
+        reveal(None, path, tell=self._tell)
 
     def _open_folder(self, path: str) -> None:
-        while path and not os.path.isdir(path):
-            path = os.path.dirname(path)
         if path:
-            Gtk.FileLauncher.new(Gio.File.new_for_path(path)).launch(None, None, None, None)
+            open_path(None, path, tell=self._tell, nearest=True)
 
     def _sync_all(self) -> None:
         """Sync Now for every folder (the window's menu, the tray): when no
@@ -834,6 +888,12 @@ class SpolaApp(Adw.Application):
         self._tell(self._sync_answers.text())
 
     def _tell(self, message: str, title: str = APP_NAME) -> None:
+        if WINDOWS and self.tray is None:
+            # before the notification area's icon is there (a start that gives way)
+            from spola.app import wintoast
+            wintoast.register_app(APP_ID, APP_NAME)
+            wintoast.Toasts(APP_ID, SLUG).show(title, message)
+            return
         if WINDOWS:
             self.tray.notify(title, message)
             return

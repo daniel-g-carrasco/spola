@@ -7,6 +7,23 @@ per le versioni precedenti fa fede CHANGELOG.md, in inglese).
 
 ## [Unreleased]
 
+## [0.3.58] - 2026-12-19
+
+### Correzioni
+- Le cartelle che una sincronizzazione non riesce a leggere sono elencate una per riga. Ogni riga ha un pulsante per aprire la cartella superiore. «Copia percorsi» conferma la copia e lascia aperto l’elenco.
+- Quando riduci i giorni di conservazione, le Preferenze dicono se le copie conservate sono cambiate nel frattempo o se non è stato possibile leggerle. Il messaggio compare nelle Preferenze.
+- Spola avvisa con una notifica quando non può avviarsi perché un comando sta ancora lavorando sul suo profilo, o perché la cartella delle impostazioni non può essere riservata. Prima si chiudeva senza dire nulla.
+- Quando Koofr non accetta più la password per applicazioni salvata, la pagina di accesso nomina l’account e chiede solo una nuova password per applicazioni.
+- Spola segnala quando il gestore dei file non si apre, invece di ignorarlo.
+- Un’anteprima incompleta ha una sola azione «Riprova».
+
+### Modifiche
+- Puoi aprire il registro degli errori dal menu principale. Per gli errori gestiti, Spola registra l’operazione e il tipo di errore senza il testo dell’eccezione.
+- Su Windows le Preferenze si adattano allo spazio disponibile e Spola impedisce l’installazione degli aggiornamenti mentre sincronizza.
+- Se una modifica fallisce, l’interruttore nelle Preferenze torna al valore effettivo.
+- Durante la preparazione di un’anteprima, la pagina della cartella mostra la rotellina e il conteggio, senza una seconda barra di avanzamento.
+- Su Windows, prima di scaricare un aggiornamento Spola controlla la dimensione dichiarata e lo spazio libero sul disco.
+
 ## [0.3.57] - 2026-12-17
 
 ### Correzioni

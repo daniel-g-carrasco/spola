@@ -38,7 +38,8 @@ class App(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        # The tool resolves its path, so use the long name even if Windows gave us an 8.3 alias.
+        self.root = Path(folder.name).resolve()
         (self.root / "src" / "my_app").mkdir(parents=True)
         (self.root / "src" / "my_app" / "__init__.py").write_text(INIT, encoding="utf-8")
         (self.root / "po").mkdir()
