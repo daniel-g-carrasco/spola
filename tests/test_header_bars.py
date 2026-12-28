@@ -53,13 +53,7 @@ class HeaderBarsTest(unittest.TestCase):
 
 class ShapesTest(unittest.TestCase):
     def setUp(self):
-        try:
-            import gi
-            gi.require_version("Gtk", "4.0")
-            gi.require_version("Adw", "1")
-            from gi.repository import Adw  # noqa: F401
-        except (ImportError, ValueError):
-            self.skipTest("GTK 4 and libadwaita")
+        _setup.gtk_or_skip()
         from spola.gui import ui
         self.ui = ui
 

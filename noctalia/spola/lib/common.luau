@@ -6,6 +6,11 @@
 local M = {}
 
 M.PANEL = "daniel-g-carrasco/spola:panel"
+M.WEBSITE = "https://spola.neitela.com"
+
+function M.notInstalledDetail()
+  return noctalia.tr("panel.not_installed_detail", { website = M.WEBSITE })
+end
 
 -- Spola's statuses (the engine's names) as Tabler glyphs and palette roles.
 M.GLYPHS = {

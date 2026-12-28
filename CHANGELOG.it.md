@@ -7,6 +7,12 @@ per le versioni precedenti fa fede CHANGELOG.md, in inglese).
 
 ## [Unreleased]
 
+## [0.3.59] - 2026-12-29
+
+### Modifiche
+
+- Il collegamento al sito in Spola e nel plugin per Noctalia apre spola.neitela.com.
+
 ## [0.3.58] - 2026-12-19
 
 ### Correzioni

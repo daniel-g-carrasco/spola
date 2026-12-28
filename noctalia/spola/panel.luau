@@ -21,7 +21,7 @@ local function header(s)
   local title, detail
   if not s.installed then
     title = noctalia.tr("tooltip.not_installed")
-    detail = noctalia.tr("panel.not_installed_detail")
+    detail = common.notInstalledDetail()
   elseif not s.running or not d then
     title = noctalia.tr("tooltip.not_running")
     detail = noctalia.tr("panel.not_running_detail")
@@ -42,7 +42,7 @@ local function header(s)
   local buttons = {}
   if not s.installed then
     table.insert(buttons, ui.button({ text = noctalia.tr("panel.website"), variant = "outline", controlSize = "sm", onClick = function()
-      noctalia.runAsync({ "xdg-open", "https://spola.neistar.com" })
+      noctalia.runAsync({ "xdg-open", common.WEBSITE })
     end }))
   elseif not s.running or not d then
     table.insert(buttons, ui.button({ text = noctalia.tr("panel.start"), variant = "primary", controlSize = "sm", onClick = function()

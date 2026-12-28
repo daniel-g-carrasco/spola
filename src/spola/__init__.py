@@ -17,7 +17,7 @@ other apps get them as arguments, from app/services.py.
 import sys
 from pathlib import Path
 
-__version__ = "0.3.58"
+__version__ = "0.3.59"
 
 WINDOWS = sys.platform == "win32"
 # the package's folder: a module one or two folders down finds the checkout
@@ -31,7 +31,7 @@ EXE_NAME = "Spola"                  # the Windows executable and its folders (%A
 TEXTDOMAIN = SLUG
 ENV_PREFIX = "SPOLA"                # the developer aids: SPOLA_DEV_REMOTE and the like
 GITHUB_REPO = "daniel-g-carrasco/spola"
-WEBSITE = "https://spola.neistar.com"
+WEBSITE = "https://spola.neitela.com"
 # The releases' signing key (minisign, key id 440F2327E9BC1227); its secret
 # half is the CI's MINISIGN_SECRET_KEY (a test checks that the CI verifies
 # its signatures with this very key)

@@ -8,6 +8,12 @@ shorter, are in the app's metainfo, which software centres show.
 
 ## [Unreleased]
 
+## [0.3.59] - 2026-12-29
+
+### Changed
+
+- The website link in Spola and in its Noctalia plugin opens spola.neitela.com.
+
 ## [0.3.58] - 2026-12-19
 
 ### Fixed
