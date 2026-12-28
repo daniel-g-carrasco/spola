@@ -9,7 +9,7 @@
 
 <p align="center">
   Keep your folders in sync with Koofr, on Linux and on Windows.<br>
-  <a href="https://spola.neistar.com">spola.neistar.com</a>
+  <a href="https://spola.neitela.com">spola.neitela.com</a>
 </p>
 
 Spola keeps folders on your computer and folders on [Koofr](https://koofr.eu) identical, in both directions, in the background. I wrote it because Koofr's own client never felt at home on my Linux desktop. It is a GTK 4 / libadwaita app built on [rclone](https://rclone.org)'s two-way sync (`rclone bisync`), with a tray icon, the sync status in your file manager, and previous versions of the files a sync replaced. It runs on Linux and, since 0.3.11, on Windows.

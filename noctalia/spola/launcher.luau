@@ -22,7 +22,7 @@ function onQuery(text)
   local rows = {}
   if not s.installed then
     if q == "" or hasWord(q) then
-      table.insert(rows, { id = "website", title = noctalia.tr("tooltip.not_installed"), subtitle = noctalia.tr("panel.not_installed_detail"), glyph = common.GLYPHS.off })
+      table.insert(rows, { id = "website", title = noctalia.tr("tooltip.not_installed"), subtitle = common.notInstalledDetail(), glyph = common.GLYPHS.off })
     end
     launcher.setResults(text, rows)
     return
@@ -69,7 +69,7 @@ function onActivate(id)
   if id == "panel" then
     noctalia.togglePanel(common.PANEL)
   elseif id == "website" then
-    noctalia.runAsync({ "xdg-open", "https://spola.neistar.com" })
+    noctalia.runAsync({ "xdg-open", common.WEBSITE })
   elseif id == "launch" then
     common.send("launch")
   else
